@@ -113,3 +113,23 @@ const empty = exerciseSwitch(savedTarget, 'archive', { id: 'blank', schools: [] 
 assert.strictEqual(empty.switched, true);
 assert.deepStrictEqual(empty.writes, ['current']);
 console.log('PASS test-local-plan-switch');
+
+const LoanEngine = require('../loan-engine.js');
+const effectiveRowsEnd = appSource.indexOf('\nfunction scenarioInputForSchool', end);
+const makeEffectiveRows = new Function(
+  'window', `${appSource.slice(start, effectiveRowsEnd)}; return effectiveLoanRows;`
+)({ CollegeTabFinancialEngine: Engine, CollegeTabLoanEngine: LoanEngine });
+const oneYear = {
+  annualCost: 29000, growthRate: 0, projectionBaseYear: 2026, projectionStartYear: 2026,
+  validYears: 1, grantsAnnual: 10000, familyAnnual: 13000
+};
+const scenario = { dependencyStatus: 'dependent', fundingPreference: 'private',
+  privateAprAssumption: 8, privateFeeRateAssumption: 2 };
+const [auto] = makeEffectiveRows({ scenario }, oneYear);
+assert.strictEqual(auto.privateApr, 8, 'guided APR must be represented in UI percentage units');
+assert.strictEqual(auto.privateFeeRate, 2, 'guided fee must be represented in UI percentage units');
+assert.strictEqual(auto.privateGross, 569.52);
+const [incomplete] = makeEffectiveRows({ scenario: { ...scenario, privateAprAssumption: null } }, oneYear);
+assert.strictEqual(incomplete.privateApr, null);
+assert.strictEqual(incomplete.privateFeeRate, null);
+console.log('PASS test-guided-private-loan-percentages');

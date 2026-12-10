@@ -922,7 +922,9 @@ function effectiveLoanRows(school, model) {
     directApr: row.directApr * 100,
     parentPlusApr: row.parentPlusApr * 100,
     directFeeRate: row.directFeeRate * 100,
-    parentPlusFeeRate: row.parentPlusFeeRate * 100
+    parentPlusFeeRate: row.parentPlusFeeRate * 100,
+    privateApr: row.privateApr == null ? null : row.privateApr * 100,
+    privateFeeRate: row.privateFeeRate == null ? null : row.privateFeeRate * 100
   })) : [];
 }
 

@@ -77,7 +77,8 @@ function snapshot(doc) {
     result.textContent = 'This fixture only runs from the local test runner.';
     return;
   }
-  localStorage.removeItem(savedKey);
+  assert(!localStorage.getItem(currentKey) && !localStorage.getItem(savedKey),
+    'Smoke test requires a fresh browser profile; existing plans were left untouched.');
   localStorage.setItem(currentKey, JSON.stringify({
     ...fixture, schools: [fixture.schools[0]], compare: { aId: 'school-a', bId: '' }
   }));
