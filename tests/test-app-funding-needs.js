@@ -30,3 +30,18 @@ assert.ok(needs.every(row => Number.isFinite(row.netNeed) && row.netNeed > 0));
 assert.deepStrictEqual(buildNeeds({}), [], 'incomplete college inputs must not fabricate funding rows');
 
 console.log('PASS test-app-funding-needs');
+
+const readinessStart = appSource.indexOf('function renderScenarioReadiness(');
+const readinessEnd = appSource.indexOf('\nfunction renderCompare()', readinessStart);
+assert.ok(readinessStart >= 0 && readinessEnd > readinessStart);
+const renderReadiness = new Function(
+  `${appSource.slice(readinessStart, readinessEnd)}; return renderScenarioReadiness;`
+)();
+const emptyCard = {};
+renderReadiness(emptyCard, null, {}, 'b');
+assert.match(emptyCard.innerHTML, /Complete your first school/);
+assert.doesNotMatch(emptyCard.innerHTML, /first plan is ready/);
+renderReadiness(emptyCard, null, {}, 'b', true);
+assert.match(emptyCard.innerHTML, /Your first plan is ready/);
+assert.match(appSource, /bundleB, 'b', resultA\?\.ready === true/);
+console.log('PASS test-compare-readiness');
