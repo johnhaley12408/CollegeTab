@@ -99,15 +99,26 @@ function snapshot(doc) {
   const setupForm = setup.querySelector('#onboardingForm');
   const setupName = 'Fictional first-run setup';
   const startYear = String(new Date().getFullYear() + 1);
-  setupForm.querySelector('[name="role"][value="student"]').click();
+  const prioritiesStep = setup.querySelector('[data-onboarding-step="3"]');
+  prioritiesStep.click();
+  const student = setupForm.querySelector('[name="role"][value="student"]');
+  assert(setup.querySelector('[data-onboarding-panel="1"].is-active') &&
+    setup.activeElement === student, 'step shortcut skipped the required role without focusing it');
+  student.click();
   setupForm.elements.planName.value = setupName;
   setup.querySelector('#onboardingNext').click();
   assert(setup.querySelector('[data-onboarding-panel="2"].is-active'), 'setup did not advance to timeline');
+  setupForm.elements.startYear.value = '1800';
+  prioritiesStep.click();
+  assert(setup.querySelector('[data-onboarding-panel="2"].is-active') &&
+    setup.activeElement === setupForm.elements.startYear, 'invalid year did not stay visible and focused');
   setupForm.elements.startYear.value = startYear;
+  prioritiesStep.click();
+  assert(setup.activeElement === setupForm.elements.yearsEnrolled, 'missing duration was not focused');
   setupForm.elements.yearsEnrolled.value = '4';
   setupForm.elements.programType.value = 'bachelor';
-  setup.querySelector('#onboardingNext').click();
-  assert(setup.querySelector('[data-onboarding-panel="3"].is-active'), 'setup did not advance to priorities');
+  prioritiesStep.click();
+  assert(setup.querySelector('[data-onboarding-panel="3"].is-active'), 'valid setup did not advance to priorities');
   setupForm.querySelector('[name="priorities"][value="cost"]').click();
   setup.querySelector('#onboardingFinish').click();
   const firstRun = JSON.parse(localStorage.getItem(currentKey));

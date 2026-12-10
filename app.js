@@ -1704,21 +1704,35 @@ function setOnboardingStep(step) {
 
 function validateOnboardingStep(step) {
   const form = $('#onboardingForm');
+  function showError(field, message) {
+    setOnboardingStep(step);
+    field.focus();
+    showToast(message);
+    return false;
+  }
   if (step === 1) {
-    const role = form.querySelector('input[name="role"]:checked');
-    if (!role) { showToast('Choose who the plan is for before continuing.'); return false; }
+    if (!form.querySelector('input[name="role"]:checked')) {
+      return showError(form.querySelector('input[name="role"]'), 'Choose who the plan is for before continuing.');
+    }
   }
   if (step === 2) {
     const year = Number(form.elements.startYear.value);
     const years = String(form.elements.yearsEnrolled.value || '');
     if (!Number.isInteger(year) || year < START_YEAR_MIN || year > START_YEAR_MAX) {
-      showToast(`Enter a college start year from ${START_YEAR_MIN} through ${START_YEAR_MAX}.`);
-      form.elements.startYear.focus();
-      return false;
+      return showError(form.elements.startYear, `Enter a college start year from ${START_YEAR_MIN} through ${START_YEAR_MAX}.`);
     }
-    if (!VALID_YEARS.has(years)) { showToast('Choose the expected number of years enrolled.'); return false; }
+    if (!VALID_YEARS.has(years)) {
+      return showError(form.elements.yearsEnrolled, 'Choose the expected number of years enrolled.');
+    }
   }
   return true;
+}
+
+function navigateOnboardingStep(step) {
+  for (let earlier = 1; earlier < step; earlier++) {
+    if (!validateOnboardingStep(earlier)) return;
+  }
+  setOnboardingStep(step);
 }
 
 function saveOnboarding() {
@@ -1874,10 +1888,12 @@ $('#mobileMenuButton')?.addEventListener('click', () => {
 });
 
 // Onboarding.
-$$('[data-onboarding-step]').forEach(button => button.addEventListener('click', () => setOnboardingStep(button.dataset.onboardingStep)));
+$('[data-onboarding-step]').forEach(button => {
+  button.addEventListener('click', () => navigateOnboardingStep(Number(button.dataset.onboardingStep)));
+});
 $('#onboardingBack')?.addEventListener('click', () => setOnboardingStep(onboardingStep - 1));
 $('#onboardingNext')?.addEventListener('click', () => {
-  if (validateOnboardingStep(onboardingStep)) setOnboardingStep(onboardingStep + 1);
+  navigateOnboardingStep(onboardingStep + 1);
 });
 $('#onboardingForm')?.addEventListener('submit', event => {
   event.preventDefault();
