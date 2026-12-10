@@ -54,8 +54,15 @@ function fits(doc, width, mobile) {
     'incorrect iframe viewport at ' + width);
   assert(shell.clientWidth > 0 && shell.scrollWidth <= shell.clientWidth + 1,
     'comparison overflows at ' + width);
-  assert(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
-    'page overflows at ' + width);
+  if (doc.documentElement.scrollWidth > doc.documentElement.clientWidth + 1) {
+    const pageWidth = doc.documentElement.clientWidth;
+    const offenders = [...doc.querySelectorAll('[data-view="compare"] *')].map(node => {
+      const box = node.getBoundingClientRect();
+      return { label: node.id || node.className || node.tagName, right: Math.round(box.right) };
+    }).filter(box => box.right > pageWidth + 1).sort((a, b) => b.right - a.right).slice(0, 6);
+    throw Error('page overflows at ' + width + ' (scroll ' + doc.documentElement.scrollWidth +
+      ', client ' + pageWidth + '): ' + JSON.stringify(offenders));
+  }
   assert(Array.from(cells).every(cell => cell.scrollWidth <= cell.clientWidth + 1),
     'comparison value or label clipped at ' + width);
   assert(Math.abs(first.top - second.top) < 1 && first.right <= second.left,
