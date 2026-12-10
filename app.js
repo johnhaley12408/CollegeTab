@@ -1888,7 +1888,7 @@ $('#mobileMenuButton')?.addEventListener('click', () => {
 });
 
 // Onboarding.
-$('[data-onboarding-step]').forEach(button => {
+$$('[data-onboarding-step]').forEach(button => {
   button.addEventListener('click', () => navigateOnboardingStep(Number(button.dataset.onboardingStep)));
 });
 $('#onboardingBack')?.addEventListener('click', () => setOnboardingStep(onboardingStep - 1));
