@@ -1,12 +1,10 @@
 const CURRENT_PLAN_KEY = 'collegetab.currentPlan.v1';
 const SAVED_PLANS_KEY = 'collegetab.savedPlans.v1';
 const SETTINGS_KEY = 'collegetab.settings.v1';
-const SESSION_KEY = 'collegetab.prototypeSession';
 const LEGACY_KEYS = {
   current: 'futureledger.currentPlan.v1',
   saved: 'futureledger.savedPlans.v1',
-  settings: 'futureledger.settings.v1',
-  session: 'futureledger.prototypeSession'
+  settings: 'futureledger.settings.v1'
 };
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -28,8 +26,8 @@ const routeMeta = {
   savings: ['05 · Savings', 'Protect the emergency fund, then allocate the rest.'],
   compare: ['06 · Compare', 'Put completed paths next to each other.'],
   saved: ['Saved plans', 'Keep the versions worth comparing.'],
-  account: ['Account', 'Workspace preferences and defaults.'],
-  billing: ['Billing', 'Simple pricing, clear access.']
+  account: ['Preferences', 'Workspace preferences and defaults.'],
+  billing: ['Test access', 'Payments are not enabled in this build.']
 };
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -2311,12 +2309,6 @@ $('#settingsForm')?.addEventListener('submit', event => {
   document.body.classList.toggle('reduce-motion', settings.reduceMotion);
   showToast(saved ? 'Workspace preferences saved locally.' : 'This browser could not save workspace preferences.');
 });
-
-$('#signOutLink')?.addEventListener('click', () => {
-  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* no-op */ }
-});
-
-$('#billingPrototypeButton')?.addEventListener('click', () => openDialog('billingDialog'));
 
 // Close dialogs on backdrop click, preserving clicks inside the card.
 $$('.fl-dialog').forEach(dialog => dialog.addEventListener('click', event => {

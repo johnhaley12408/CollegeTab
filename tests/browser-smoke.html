@@ -36,13 +36,14 @@ const fixture = {
   projection: { savingsConfirmed: true }
 };
 const assert = (condition, description) => { if (!condition) throw Error(description); };
-const open = async (route, step) => {
+const openPage = async path => {
   const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
-  frame.src = '../app.html?smoke=' + step + '#' + route;
+  frame.src = '../' + path;
   if (!frame.isConnected) document.body.appendChild(frame);
   await loaded;
   return frame.contentDocument;
 };
+const open = (route, step) => openPage('app.html?smoke=' + step + '#' + route);
 const value = (doc, id) => doc.getElementById(id).textContent.trim();
 const schoolReady = (doc, side) => value(doc, 'compareReadiness' + side);
 function fits(doc, width, mobile) {
@@ -86,6 +87,18 @@ function snapshot(doc) {
   }
   assert(!localStorage.getItem(currentKey) && !localStorage.getItem(savedKey),
     'Smoke test requires a fresh browser profile; existing plans were left untouched.');
+  const landing = await openPage('index.html?smoke=landing');
+  const entry = landing.querySelector('.primary-action');
+  assert(entry?.getAttribute('href') === 'app.html#onboarding', 'homepage must link directly to setup');
+  assert(!landing.querySelector('#pricing .price'), 'test access must not show an unapproved launch price');
+  const opened = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  entry.click();
+  await opened;
+  assert(frame.contentDocument.querySelector('[data-view="onboarding"].is-active'), 'homepage link did not open setup');
+  const legacy = await openPage('auth.html?mode=signin');
+  assert(!legacy.querySelector('form, input[type="password"], input[type="email"]'), 'legacy entry still collects credentials');
+  assert(legacy.querySelector('a[href="app.html#saved"]'), 'legacy entry has no saved-plans link');
+
   localStorage.setItem(currentKey, JSON.stringify({
     ...fixture, schools: [fixture.schools[0]], compare: { aId: 'school-a', bId: '' }
   }));

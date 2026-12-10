@@ -47,8 +47,7 @@
       <div class="rail-group-label fl-mono">Workspace</div>
       <a href="#overview" data-route="overview"><span>H</span><strong>Overview</strong></a>
       <a href="#saved" data-route="saved"><span>S</span><strong>Saved plans</strong></a>
-      <a href="#account" data-route="account"><span>A</span><strong>Account</strong></a>
-      <a href="#billing" data-route="billing"><span>B</span><strong>Billing</strong></a>
+      <a href="#account" data-route="account"><span>P</span><strong>Preferences</strong></a>
     </nav>
 
     <div class="rail-foot">
@@ -67,7 +66,7 @@
       </div>
       <div class="workspace-actions">
         <span class="save-status fl-mono" id="saveStatus"><i></i>Saved locally</span>
-        <button class="profile-button" type="button" data-route-button="account" aria-label="Open account settings">YOU</button>
+        <button class="profile-button" type="button" data-route-button="account" aria-label="Open workspace preferences">YOU</button>
       </div>
     </header>
 
@@ -652,7 +651,7 @@
             <span class="fl-mono view-index">[ 05 / SAVED PLANS ]</span>
             <h2 id="savedHeading">KEEP EVERY<br><span>PLAN.</span></h2>
           </div>
-          <p>Scenario history will eventually sync to an account. In this prototype, plan structure is stored only in this browser so navigation and state can be tested safely.</p>
+          <p>Plans are stored only in this browser. Use the same browser to reopen them. Clearing site data can remove them.</p>
         </div>
         <div class="saved-toolbar"><span class="fl-mono">Local prototype</span><button class="fl-button fl-button--lime" type="button" data-new-plan><span>New plan</span><span class="fl-button__arrow">＋</span></button></div>
         <div class="saved-list" id="savedList"></div>
@@ -664,7 +663,7 @@
             <span class="fl-mono view-index">[ ACCOUNT ]</span>
             <h2 id="accountHeading">YOUR<br><span>WORKSPACE.</span></h2>
           </div>
-          <p>Account identity and cloud sync are not connected yet. These preferences demonstrate the final information architecture without collecting unnecessary data.</p>
+          <p>These preferences are saved only in this browser. No account is required.</p>
         </div>
         <form class="settings-panel" id="settingsForm">
           <div class="settings-section">
@@ -678,26 +677,16 @@
             <span class="fl-mono">Product preferences</span>
             <label class="setting-toggle"><span><b>Reduced interface motion</b><small>Use fewer decorative transitions inside the app.</small></span><input type="checkbox" name="reduceMotion"></label>
           </div>
-          <div class="settings-actions"><button class="fl-button fl-button--blue" type="submit"><span>Save preferences</span><span class="fl-button__arrow">✓</span></button><a class="fl-button fl-button--quiet" href="auth.html" id="signOutLink">Sign out of prototype →</a></div>
+          <div class="settings-actions"><button class="fl-button fl-button--blue" type="submit"><span>Save preferences</span><span class="fl-button__arrow">✓</span></button><a class="fl-button fl-button--quiet" href="index.html">Return to home →</a></div>
         </form>
       </section>
 
       <section class="workspace-view" data-view="billing" aria-labelledby="billingHeading">
         <div class="view-heading compact-heading">
-          <div>
-            <span class="fl-mono view-index">[ BILLING ]</span>
-            <h2 id="billingHeading">ONE PRICE.<br><span>NO TIER MAZE.</span></h2>
-          </div>
-          <p>The billing shell is designed around the planned annual subscription. Stripe and real entitlements will be connected only after the core planning engine is working.</p>
+          <div><span class="fl-mono view-index">[ TEST ACCESS ]</span><h2 id="billingHeading">NO PAYMENTS<br><span>IN THIS BUILD.</span></h2></div>
+          <p>Launch pricing hasn’t been set. You can still use the planning workspace without entering payment details.</p>
         </div>
-        <div class="billing-grid">
-          <article class="billing-current fl-surface--ink">
-            <span class="fl-mono">Current access</span><h3>Prototype</h3><p>Local planning shell. No payment method attached.</p><div class="billing-status"><i></i>NO ACTIVE SUBSCRIPTION</div>
-          </article>
-          <article class="billing-offer fl-surface--coral">
-            <span class="fl-mono">CollegeTab annual</span><div class="billing-price"><sup>$</sup>29<small>.99 / year</small></div><p>Unlimited planning scenarios, comparisons, projections and saved plans when the production product launches.</p><button class="fl-button" type="button" id="billingPrototypeButton"><span>Billing integration next</span><span class="fl-button__arrow">↗</span></button>
-          </article>
-        </div>
+        <a class="fl-button fl-button--lime" href="#overview" data-route="overview"><span>Open workspace</span><span class="fl-button__arrow">→</span></a>
       </section>
     </div>
   </main>
@@ -727,15 +716,6 @@
       <h2>DELETE THIS<br><span>LOCAL PLAN?</span></h2>
       <p id="deletePlanCopy">This removes the saved plan from this browser. The current plan is never deleted from this dialog.</p>
       <div class="dialog-actions"><button class="fl-button fl-button--quiet" type="button" data-close-dialog="deletePlanDialog">Cancel</button><button class="fl-button fl-button--danger" type="button" id="confirmDeletePlan"><span>Delete plan</span><span class="fl-button__arrow">×</span></button></div>
-    </div>
-  </dialog>
-
-  <dialog class="fl-dialog" id="billingDialog">
-    <div class="dialog-card">
-      <div class="dialog-head"><span class="fl-mono">Billing status</span><button aria-label="Close dialog" data-close-dialog="billingDialog">×</button></div>
-      <h2>NOT CONNECTED.<br><span>ON PURPOSE.</span></h2>
-      <p>Stripe checkout and subscription entitlements belong after the core product works. This prevents a polished purchase flow from outrunning the actual planning engine.</p>
-      <div class="dialog-actions"><button class="fl-button fl-button--blue" type="button" data-close-dialog="billingDialog"><span>Got it</span><span class="fl-button__arrow">✓</span></button></div>
     </div>
   </dialog>
 
