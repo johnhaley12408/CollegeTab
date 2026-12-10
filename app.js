@@ -2003,6 +2003,7 @@ async function addCollegeRecord(record) {
   renderCollegeSearchResults({ results: lastCollegeSearchResults, source: 'College Scorecard API' }, $('#collegeSearchInput')?.value || '');
   showToast(`${school.name} added. Loading historical cost observations…`);
 
+  // A changed plan or re-added institution may reuse this ID but not this object.
   let baseRecord = school.record;
   const hasCurrentCosts = Object.values(baseRecord?.costs || {}).some(item => item?.value != null);
   if (!hasCurrentCosts && window.CollegeTabData?.fetchInstitutionByUnitId) {
@@ -2010,7 +2011,7 @@ async function addCollegeRecord(record) {
       const federalRecord = await window.CollegeTabData.fetchInstitutionByUnitId(school.unitId);
       if (federalRecord) {
         baseRecord = federalRecord;
-        const current = plan.schools.find(item => item.id === school.id);
+        const current = plan.schools.includes(school) ? school : null;
         if (!current) return;
         current.record = federalRecord;
         current.location = [federalRecord.identity?.city, federalRecord.identity?.state].filter(Boolean).join(', ') || current.location;
@@ -2022,7 +2023,7 @@ async function addCollegeRecord(record) {
 
   if (window.CollegeTabData?.fetchInstitutionHistory) {
     const enriched = await window.CollegeTabData.fetchInstitutionHistory(baseRecord);
-    const current = plan.schools.find(item => item.id === school.id);
+    const current = plan.schools.includes(school) ? school : null;
     if (!current) return;
     current.record = enriched;
     persistPlan({ archive: true });

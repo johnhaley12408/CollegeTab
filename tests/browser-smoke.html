@@ -130,6 +130,50 @@ function snapshot(doc) {
   const resumed = await open('onboarding', 'resume-setup');
   assert(resumed.querySelector('#planNameInput').value === setupName &&
     resumed.querySelector('#startYearInput').value === startYear, 'setup inputs did not survive reload');
+  // Exercise search, selection, and persistence through the real controls.
+  const colleges = await open('colleges', 'lookup');
+  const appWindow = frame.contentWindow;
+  const adapter = appWindow.CollegeTabData;
+  const fictional = adapter.normalizeScorecardRow({
+    id: 999999, 'school.name': 'Fictional State College', 'school.state': 'CT',
+    'latest.cost.tuition.in_state': 17000
+  });
+  const pendingHistory = [];
+  appWindow.CollegeTabData = {
+    ...adapter,
+    searchInstitutions: async () => ({ results: [fictional], source: 'College Scorecard API' }),
+    fetchInstitutionHistory: record => new Promise(resolve => {
+      pendingHistory.push(value => resolve({ ...record, history: [{ ...record.costs, year: value }] }));
+    })
+  };
+  const searching = colleges.querySelector('#collegeSearchInput');
+  const search = async () => {
+    searching.value = fictional.identity.name;
+    searching.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let tries = 0; tries < 20; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const result = colleges.querySelector('[data-search-result]:not(:disabled)');
+      if (result && result.textContent.includes(fictional.identity.name)) return result;
+    }
+    throw Error('fictional college never appeared in search');
+  };
+  const readSchools = () => JSON.parse(localStorage.getItem(currentKey)).schools;
+  (await search()).click();
+  assert(readSchools()[0]?.unitId === fictional.unitId && pendingHistory.length === 1,
+    'adding the search result did not save the school');
+  colleges.querySelector('#removeSelectedCollege').click();
+  assert(readSchools().length === 0, 'removing the school did not update the plan');
+  (await search()).click();
+  assert(pendingHistory.length === 2, 're-adding the school did not start a fresh history lookup');
+  pendingHistory[1](2024);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(readSchools()[0]?.record.history[0]?.year === 2024, 'active school did not receive its history');
+  pendingHistory[0](2010);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(readSchools()[0]?.record.history[0]?.year === 2024, 'late history overwrote the re-added school');
+  const resumedColleges = await open('colleges', 'reload-lookup');
+  assert(resumedColleges.querySelector('#collegeCostForm') &&
+    readSchools()[0]?.record.history[0]?.year === 2024, 'reloaded plan did not preserve the selected school history');
   // Discard only the synthetic setup before the separate comparison fixture.
   localStorage.removeItem(currentKey);
   localStorage.removeItem(savedKey);
@@ -176,7 +220,7 @@ function snapshot(doc) {
   doc = await open('compare', 'reopened');
   assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'reopen changed metrics or fingerprints');
   fits(doc, 390, true);
-  result.textContent = 'PASS: no-sign-in setup, phone comparison, funded and no-loan cases, and saved-plan reopen';
+  result.textContent = 'PASS: setup, school lookup isolation, phone comparison, loan cases, and saved-plan reopen';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;
