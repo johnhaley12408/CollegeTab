@@ -396,10 +396,30 @@ function archivePlan(planToArchive) {
   if (!hasMeaningfulPlanData(planToArchive)) return true;
   const snapshot = normalizePlan(JSON.parse(JSON.stringify(planToArchive)));
   const existingIndex = savedPlans.findIndex(item => item.id === snapshot.id);
-  if (existingIndex >= 0) savedPlans[existingIndex] = snapshot;
-  else savedPlans.unshift(snapshot);
-  savedPlans = savedPlans.slice(0, 20);
-  return writeStorage(SAVED_PLANS_KEY, savedPlans);
+  const nextSavedPlans = savedPlans.slice();
+  if (existingIndex >= 0) nextSavedPlans[existingIndex] = snapshot;
+  else nextSavedPlans.unshift(snapshot);
+  const limitedPlans = nextSavedPlans.slice(0, 20);
+  if (!writeStorage(SAVED_PLANS_KEY, limitedPlans)) return false;
+  savedPlans = limitedPlans;
+  return true;
+}
+
+function switchCurrentPlan(nextPlan) {
+  if (!archivePlan(plan)) {
+    markSaveFailed();
+    showToast('Could not archive your current plan. It is still open.');
+    return false;
+  }
+  if (!writeStorage(CURRENT_PLAN_KEY, nextPlan)) {
+    markSaveFailed();
+    showToast('Could not save the plan switch. Your current plan is still open.');
+    return false;
+  }
+  plan = nextPlan;
+  renderAll();
+  markSaved();
+  return true;
 }
 
 function persistPlan({ archive = false } = {}) {
@@ -1813,12 +1833,8 @@ document.addEventListener('click', event => {
   if (loadButton) {
     const target = savedPlans.find(item => item.id === loadButton.dataset.loadPlan);
     if (!target) return;
-    archivePlan(plan);
-    plan = normalizePlan(target);
-    const saved = writeStorage(CURRENT_PLAN_KEY, plan);
-    renderAll();
-    if (saved) markSaved(); else markSaveFailed();
-    showToast(saved ? 'Local plan loaded.' : 'Plan loaded for this session; local storage is unavailable.');
+    if (!switchCurrentPlan(normalizePlan(target))) return;
+    showToast('Local plan loaded.');
     setRoute('overview', { pushHash: true });
     return;
   }
@@ -2260,16 +2276,12 @@ $('#savingsForm')?.addEventListener('submit', event=>{ event.preventDefault(); c
 // Local prototype plan management.
 $('#newPlanForm')?.addEventListener('submit', event => {
   event.preventDefault();
-  archivePlan(plan);
   const name = $('#newPlanNameInput').value.trim().slice(0, 60);
-  plan = freshPlan(name || 'Untitled plan', { applyDefaults: true });
-  const saved = writeStorage(CURRENT_PLAN_KEY, plan);
+  if (!switchCurrentPlan(freshPlan(name || 'Untitled plan', { applyDefaults: true }))) return;
   closeDialog('newPlanDialog');
-  renderAll();
-  if (saved) markSaved(); else markSaveFailed();
   setOnboardingStep(1);
   setRoute('onboarding', { pushHash: true });
-  showToast(saved ? 'New local plan created.' : 'New plan created for this session; local storage is unavailable.');
+  showToast('New local plan created.');
 });
 
 $('#confirmDeletePlan')?.addEventListener('click', () => {

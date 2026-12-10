@@ -45,3 +45,71 @@ renderReadiness(emptyCard, null, {}, 'b', true);
 assert.match(emptyCard.innerHTML, /Your first plan is ready/);
 assert.match(appSource, /bundleB, 'b', resultA\?\.ready === true/);
 console.log('PASS test-compare-readiness');
+
+const storageStart = appSource.indexOf('function archivePlan(');
+const storageEnd = appSource.indexOf('\nfunction persistPlan(', storageStart);
+assert.ok(storageStart >= 0 && storageEnd > storageStart);
+const bindStorageSwitch = new Function('writeStorage', 'markSaveFailed', 'markSaved', 'renderAll', 'showToast', 'initial', 'archive', appSource.slice(storageStart, storageEnd) + `
+  const CURRENT_PLAN_KEY = 'current';
+  const SAVED_PLANS_KEY = 'archive';
+  const hasMeaningfulPlanData = candidate => Boolean(candidate.schools.length);
+  const normalizePlan = candidate => candidate;
+  let plan = initial;
+  let savedPlans = archive;
+  return { switchCurrentPlan, getCurrent: () => plan, getArchive: () => savedPlans };
+`);
+assert.match(appSource, /if \(!switchCurrentPlan\(normalizePlan\(target\)\)\) return/);
+assert.match(appSource, /if \(!switchCurrentPlan\(freshPlan\(name/);
+
+const active = { id: 'active', schools: ['A', 'B'], compare: { aId: 'A', bId: 'B' } };
+const olderActive = { id: 'active', schools: ['A'] };
+const savedTarget = { id: 'target', schools: ['C'], compare: { aId: 'C', bId: '' } };
+const freshTarget = { id: 'fresh', schools: [] };
+
+function exerciseSwitch(target, failKey, initial = active) {
+  const initialArchive = [olderActive, savedTarget];
+  const disk = { current: JSON.stringify(initial), archive: JSON.stringify(initialArchive) };
+  const writes = [];
+  const notices = [];
+  const ui = bindStorageSwitch((key, value) => {
+    writes.push(key);
+    if (key === failKey) return false;
+    disk[key] = JSON.stringify(value);
+    return true;
+  }, () => notices.push('failed'), () => notices.push('saved'),
+  () => notices.push('rendered'), message => notices.push(message),
+  initial, initialArchive);
+  const switched = ui.switchCurrentPlan(target);
+  return { switched, ui, disk, writes, notices };
+}
+
+for (const target of [savedTarget, freshTarget]) {
+  const archiveFailed = exerciseSwitch(target, 'archive');
+  assert.strictEqual(archiveFailed.switched, false);
+  assert.strictEqual(archiveFailed.ui.getCurrent(), active);
+  assert.deepStrictEqual(archiveFailed.writes, ['archive']);
+  assert.strictEqual(archiveFailed.ui.getArchive()[0], olderActive);
+  assert.deepStrictEqual(JSON.parse(archiveFailed.disk.current), active);
+  assert.match(archiveFailed.notices.join(' '), /still open/);
+  assert.ok(!archiveFailed.notices.includes('saved'));
+
+  const currentFailed = exerciseSwitch(target, 'current');
+  assert.strictEqual(currentFailed.switched, false);
+  assert.strictEqual(currentFailed.ui.getCurrent(), active);
+  assert.deepStrictEqual(currentFailed.writes, ['archive', 'current']);
+  assert.deepStrictEqual(JSON.parse(currentFailed.disk.current), active);
+  assert.deepStrictEqual(JSON.parse(currentFailed.disk.archive)[0], active);
+  assert.ok(!currentFailed.notices.includes('saved'));
+
+  const success = exerciseSwitch(target);
+  assert.strictEqual(success.switched, true);
+  assert.strictEqual(success.ui.getCurrent(), target);
+  assert.deepStrictEqual(JSON.parse(success.disk.current), target);
+  assert.deepStrictEqual(JSON.parse(success.disk.archive)[0], active);
+  assert.deepStrictEqual(success.notices, ['rendered', 'saved']);
+}
+
+const empty = exerciseSwitch(savedTarget, 'archive', { id: 'blank', schools: [] });
+assert.strictEqual(empty.switched, true);
+assert.deepStrictEqual(empty.writes, ['current']);
+console.log('PASS test-local-plan-switch');
