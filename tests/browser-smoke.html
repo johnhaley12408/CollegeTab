@@ -72,6 +72,11 @@ function snapshot(doc) {
   };
 }
 (async () => {
+  // The repository can be served by GitHub Pages. Never touch real saved plans.
+  if (location.hostname !== '127.0.0.1') {
+    result.textContent = 'This fixture only runs from the local test runner.';
+    return;
+  }
   localStorage.removeItem(savedKey);
   localStorage.setItem(currentKey, JSON.stringify({
     ...fixture, schools: [fixture.schools[0]], compare: { aId: 'school-a', bId: '' }

@@ -16,6 +16,14 @@ CHROME = os.environ.get("COLLEGETAB_CHROME") or next(
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+        )
+        super().end_headers()
+
     def log_message(self, *_args):
         pass
 
@@ -31,7 +39,6 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=str(R
             command = [
                 CHROME, "--headless", "--disable-dev-shm-usage", "--no-first-run",
                 "--disable-background-networking", "--no-proxy-server",
-                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost",
                 f"--user-data-dir={profile}", "--window-size=1280,1000",
                 "--virtual-time-budget=15000", "--dump-dom",
                 f"http://127.0.0.1:{server.server_port}/tests/browser-smoke.html"
