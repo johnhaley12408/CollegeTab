@@ -1080,12 +1080,12 @@ function formatAge(value) {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-function renderScenarioReadiness(node, school, bundle, side) {
+function renderScenarioReadiness(node, school, bundle, side, firstModelReady = false) {
   if (!node) return;
   if (!school) {
     node.className = 'scenario-readiness scenario-readiness--empty';
     node.innerHTML = side === 'b'
-      ? '<span class="fl-mono">SECOND MODEL OPTIONAL</span><strong>ADD ANOTHER COLLEGE TO COMPARE.</strong><small>Your completed plan is ready. Add a second path only when you want a side-by-side comparison.</small>'
+      ? '<span class="fl-mono">SECOND MODEL OPTIONAL</span><strong>ADD ANOTHER COLLEGE TO COMPARE.</strong><small>' + (firstModelReady ? 'Your first plan is ready. Add a second school only if you want to compare.' : 'Complete your first school’s plan before comparing it with another.') + '</small>'
       : '<span class="fl-mono">MODEL INCOMPLETE</span><strong>ADD A COLLEGE.</strong><small>Choose a college path before building this scenario.</small>';
     return;
   }
@@ -1130,7 +1130,7 @@ function renderCompare() {
   if (headA) headA.innerHTML = `<b>${a ? escapeHtml(a.name) : 'School A'}</b><small>${resultA?.ready ? escapeHtml(resultA.fingerprint) : a ? 'Model inputs required' : 'Add a college'}</small>`;
   if (headB) headB.innerHTML = `<b>${b ? escapeHtml(b.name) : 'School B'}</b><small>${resultB?.ready ? escapeHtml(resultB.fingerprint) : b ? 'Model inputs required' : 'Add another college'}</small>`;
   renderScenarioReadiness($('#compareReadinessA'), a, bundleA, 'a');
-  renderScenarioReadiness($('#compareReadinessB'), b, bundleB, 'b');
+  renderScenarioReadiness($('#compareReadinessB'), b, bundleB, 'b', resultA?.ready === true);
 
   const map = [
     ['compareTotalCost', r => r.college.totalCost, formatMoneyOrDash],
