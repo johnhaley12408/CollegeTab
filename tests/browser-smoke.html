@@ -95,6 +95,33 @@ function snapshot(doc) {
   entry.click();
   await opened;
   assert(frame.contentDocument.querySelector('[data-view="onboarding"].is-active'), 'homepage link did not open setup');
+  const setup = frame.contentDocument;
+  const setupForm = setup.querySelector('#onboardingForm');
+  const setupName = 'Fictional first-run setup';
+  const startYear = String(new Date().getFullYear() + 1);
+  setupForm.querySelector('[name="role"][value="student"]').click();
+  setupForm.elements.planName.value = setupName;
+  setup.querySelector('#onboardingNext').click();
+  assert(setup.querySelector('[data-onboarding-panel="2"].is-active'), 'setup did not advance to timeline');
+  setupForm.elements.startYear.value = startYear;
+  setupForm.elements.yearsEnrolled.value = '4';
+  setupForm.elements.programType.value = 'bachelor';
+  setup.querySelector('#onboardingNext').click();
+  assert(setup.querySelector('[data-onboarding-panel="3"].is-active'), 'setup did not advance to priorities');
+  setupForm.querySelector('[name="priorities"][value="cost"]').click();
+  setup.querySelector('#onboardingFinish').click();
+  const firstRun = JSON.parse(localStorage.getItem(currentKey));
+  assert(firstRun?.name === setupName && firstRun.profile.role === 'student' &&
+    firstRun.profile.startYear === startYear && firstRun.profile.yearsEnrolled === '4' &&
+    firstRun.profile.programType === 'bachelor' && firstRun.profile.priorities.includes('cost'),
+    'first-run setup did not save selected inputs');
+  assert(frame.contentWindow.location.hash === '#colleges', 'finished setup did not open college search');
+  const resumed = await open('onboarding', 'resume-setup');
+  assert(resumed.querySelector('#planNameInput').value === setupName &&
+    resumed.querySelector('#startYearInput').value === startYear, 'setup inputs did not survive reload');
+  // Discard only the synthetic setup before the separate comparison fixture.
+  localStorage.removeItem(currentKey);
+  localStorage.removeItem(savedKey);
   const legacy = await openPage('auth.html?mode=signin');
   assert(!legacy.querySelector('form, input[type="password"], input[type="email"]'), 'legacy entry still collects credentials');
   assert(legacy.querySelector('a[href="app.html#saved"]'), 'legacy entry has no saved-plans link');
@@ -138,7 +165,7 @@ function snapshot(doc) {
   doc = await open('compare', 'reopened');
   assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'reopen changed metrics or fingerprints');
   fits(doc, 390, true);
-  result.textContent = 'PASS: phone comparison, funded and no-loan cases, reload and saved-plan reopen';
+  result.textContent = 'PASS: no-sign-in setup, phone comparison, funded and no-loan cases, and saved-plan reopen';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

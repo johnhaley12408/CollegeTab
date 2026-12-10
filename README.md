@@ -11,7 +11,11 @@ cd collegetab
 python -m http.server 8080
 ```
 
-Then open `http://localhost:8080/`.
+Then open `http://localhost:8080/`. Select **Build your plan** to complete setup without signing in, or **Saved plans** to pick up from the same browser and site address. Use fictional figures for testing. Clearing this site's browser data removes local plans.
+
+## Browser smoke test
+
+With Python 3 and Chrome or Chromium installed, run `python tests/run-browser-smoke.py`. The runner uses a fresh browser profile and synthetic schools. It exercises setup, comparison at four widths, and reopening a saved plan. On a physical phone, also check that both Compare columns stay visible and that the saved comparison survives a refresh; desktop Chromium coverage is not a Safari test.
 
 ## Main files
 
