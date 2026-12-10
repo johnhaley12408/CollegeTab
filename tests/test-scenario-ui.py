@@ -28,6 +28,14 @@ if loan_pos>=0 and engine_pos>=0 and loan_pos>engine_pos: errors.append('loan en
 if engine_pos>=0 and app_pos>=0 and engine_pos>app_pos: errors.append('financial engine must load before app.js')
 appjs=(root/'app.js').read_text()
 css=(root/'app.css').read_text()
+mobile_rules=css.split('@media (max-width: 820px) {',1)[1].split('@media (max-width: 520px)',1)[0]
+if '.compare-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }' not in mobile_rules:
+    errors.append('small-screen comparison must keep both school values in two shrinkable columns')
+if '.compare-row > span { grid-column: 1 / -1; }' not in mobile_rules:
+    errors.append('small-screen comparison must give each metric label the full row')
+if '.compare-row { min-width:' in mobile_rules:
+    errors.append('small-screen comparison must not require a minimum row width')
+
 for forbidden in ['socialSecurityRate: 0.062','standardDeduction: {','function federalIncomeTax(','function repaymentSchedule(','Math.pow(1 + career.salaryGrowthRate']:
     if forbidden in appjs: errors.append(f'financial math leaked into UI: {forbidden}')
 if 'CollegeTabLoanEngine' not in appjs: errors.append('UI does not consume dedicated loan engine')

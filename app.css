@@ -382,8 +382,14 @@ body.app-page {
   .school-empty .empty-graphic { min-height: 150px; }
   .compare-picker { grid-template-columns: 1fr; gap: 12px; }
   .compare-vs { display: none; }
-  .compare-shell { overflow-x: auto; }
-  .compare-row { min-width: 700px; }
+  .compare-shell { padding: 12px; }
+  .compare-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare-row > * { min-width: 0; min-height: 0; padding: 10px 12px; overflow-wrap: anywhere; }
+  .compare-row > span { grid-column: 1 / -1; }
+  .compare-row > strong { display: block; font-size: clamp(14px, 3vw, 19px); }
+  .compare-row--head > div { min-height: 60px; }
+  .compare-row--head b { font-size: clamp(16px, 4vw, 24px); }
+  .compare-row--result > strong { font-size: clamp(16px, 3.5vw, 24px); }
   .compare-foot { align-items: flex-start; flex-direction: column; }
   .model-map { grid-template-columns: 1fr; }
   .model-module { min-height: 260px; }
