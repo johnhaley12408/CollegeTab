@@ -38,3 +38,8 @@ jobs:
 
       - name: Run CollegeTab validation suite
         run: bash tests/run-all.sh
+
+      - name: Run phone comparison and saved-plan browser smoke test
+        env:
+          COLLEGETAB_CHROME_NO_SANDBOX: "1"
+        run: python tests/run-browser-smoke.py

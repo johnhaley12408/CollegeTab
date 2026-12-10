@@ -1,0 +1,121 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CollegeTab browser smoke test</title>
+<pre id="test-result">RUNNING</pre>
+<script>
+'use strict';
+const result = document.querySelector('#test-result');
+const frame = document.createElement('iframe');
+frame.title = 'CollegeTab test viewport';
+frame.style.cssText = 'width:390px;height:850px;border:0;display:block';
+const currentKey = 'collegetab.currentPlan.v1';
+const savedKey = 'collegetab.savedPlans.v1';
+const id = 'fixture-two-schools';
+const school = (id, name, tuition, grantsScholarships, needsLoans) => ({
+  id, name,
+  cost: { years: '1', growthRate: 0, overrides: {
+    tuition, mandatoryFees: 0, roomBoard: 0, booksSupplies: 0,
+    transportation: 0, personalExpenses: 0, grantsScholarships, familyContribution: 13000
+  }},
+  scenario: {
+    dependencyStatus: 'dependent', fundingPreference: needsLoans ? 'private' : 'federal_only',
+    ...(needsLoans ? { privateAprAssumption: 8, privateFeeRateAssumption: 2 } : {}),
+    startSalary: 70000, workState: 'CT',
+    budget: { food: 350, housing: 900, transportation: 200, healthcare: 120,
+      entertainment: 100, charity: 0, misc: 175 }
+  }
+});
+const fixture = {
+  id, name: 'Fictional college comparison',
+  profile: { role: 'student', startYear: new Date().getFullYear(), yearsEnrolled: '1' },
+  schools: [
+    school('school-a', 'Northwoods Institute of Engineering and Applied Sciences', 40000, 27000, false),
+    school('school-b', 'Lakeview College', 29000, 10000, true)
+  ],
+  compare: { aId: 'school-a', bId: 'school-b' },
+  projection: { savingsConfirmed: true }
+};
+const assert = (condition, description) => { if (!condition) throw Error(description); };
+const open = async (route, step) => {
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  frame.src = '../app.html?smoke=' + step + '#' + route;
+  if (!frame.isConnected) document.body.appendChild(frame);
+  await loaded;
+  return frame.contentDocument;
+};
+const value = (doc, id) => doc.getElementById(id).textContent.trim();
+const schoolReady = (doc, side) => value(doc, 'compareReadiness' + side);
+function fits(doc, width, mobile) {
+  const shell = doc.querySelector('.compare-shell');
+  const cells = shell.querySelectorAll('.compare-row > *');
+  const row = shell.querySelector('.compare-row:not(.compare-row--head)');
+  const [label, first, second] = Array.from(row.children, cell => cell.getBoundingClientRect());
+  assert(doc.documentElement.clientWidth <= width && doc.documentElement.clientWidth >= width - 20,
+    'incorrect iframe viewport at ' + width);
+  assert(shell.clientWidth > 0 && shell.scrollWidth <= shell.clientWidth + 1,
+    'comparison overflows at ' + width);
+  assert(doc.documentElement.scrollWidth <= doc.documentElement.clientWidth + 1,
+    'page overflows at ' + width);
+  assert(Array.from(cells).every(cell => cell.scrollWidth <= cell.clientWidth + 1),
+    'comparison value or label clipped at ' + width);
+  assert(Math.abs(first.top - second.top) < 1 && first.right <= second.left,
+    'school values not side by side at ' + width);
+  assert(mobile ? label.bottom <= first.top : Math.abs(first.top - label.top) < 1,
+    'metric label not in expected position at ' + width);
+}
+function snapshot(doc) {
+  return {
+    schools: ['A','B'].map(side => doc.querySelector('#compareSelect' + side).value),
+    text: ['TotalCost','Debt','FederalDebt','PrivateDebt','NetWorth'].flatMap(metric =>
+      ['A','B'].map(side => value(doc, 'compare' + metric + side))),
+    fingerprints: ['A','B'].map(side => doc.querySelector('#compareHead' + side + ' small').textContent.trim())
+  };
+}
+(async () => {
+  localStorage.removeItem(savedKey);
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, schools: [fixture.schools[0]], compare: { aId: 'school-a', bId: '' }
+  }));
+  let doc = await open('compare', 'one');
+  assert(schoolReady(doc, 'A').includes('MODEL READY'), schoolReady(doc, 'A'));
+  assert(schoolReady(doc, 'B').includes('SECOND MODEL OPTIONAL'), 'one finished school wrongly requires another');
+  assert(value(doc, 'compareDebtA') === '$0', 'no-loan plan did not show $0');
+
+  localStorage.setItem(currentKey, JSON.stringify(fixture));
+  doc = await open('compare', 'two');
+  assert(schoolReady(doc, 'A').includes('MODEL READY'), schoolReady(doc, 'A'));
+  assert(schoolReady(doc, 'B').includes('MODEL READY'), schoolReady(doc, 'B'));
+  const expected = snapshot(doc);
+  assert(expected.text[0] === '$40,000' && expected.text[1] === '$29,000', 'incorrect projected prices: ' + expected.text.slice(0,2));
+  assert(expected.text[2] === '$0' && Number(expected.text[3].replace(/[^0-9.]/g, '')) >= 6000,
+    'expected only the second school to need borrowing');
+  assert(Number(expected.text[7].replace(/[^0-9.]/g, '')) > 0, 'guided gap should include private debt');
+  for (const width of [320, 390, 760, 1200]) {
+    frame.style.width = width + 'px';
+    fits(doc, width, width <= 820);
+  }
+  frame.style.width = '390px';
+  doc = await open('compare', 'reload');
+  assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'routine reload changed comparison');
+
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'Disposable test plan';
+  doc.querySelector('#newPlanForm').requestSubmit();
+  assert(JSON.parse(localStorage.getItem(currentKey)).name === 'Disposable test plan', 'new plan not stored');
+  assert(JSON.parse(localStorage.getItem(savedKey)).some(plan => plan.id === id), 'previous plan not archived');
+
+  doc = await open('saved', 'saved');
+  const load = doc.querySelector('[data-load-plan="' + id + '"]');
+  assert(load, 'saved plan load control missing');
+  load.click();
+  assert(JSON.parse(localStorage.getItem(currentKey)).id === id, 'saved plan did not become current');
+  doc = await open('compare', 'reopened');
+  assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'reopen changed metrics or fingerprints');
+  fits(doc, 390, true);
+  result.textContent = 'PASS: phone comparison, funded and no-loan cases, reload and saved-plan reopen';
+  result.dataset.test = 'passed';
+})().catch(error => {
+  result.textContent = 'FAIL: ' + error.message;
+  result.dataset.test = 'failed';
+});
+</script>
