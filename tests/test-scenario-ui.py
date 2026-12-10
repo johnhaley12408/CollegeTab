@@ -51,6 +51,12 @@ if "updateSimpleLoanControls(form, { borrowingRequired: false })" not in appjs:
 loan_head_rule=css.split('.loan-planner__head {',1)[1].split('}',1)[0] if '.loan-planner__head {' in css else ''
 if 'grid-template-columns: minmax(0,1fr);' not in loan_head_rule:
     errors.append('financing heading and help copy must stack inside the half-width scenario panel')
+loan_enrollment_help=soup.find(id='loanEnrollmentHelp')
+dependency_picker=soup.find('select', attrs={'name':'dependencyStatus'})
+if not loan_enrollment_help or 'full-time federal Direct Loan limits' not in loan_enrollment_help.get_text() or 'Custom annual mix' not in loan_enrollment_help.get_text():
+    errors.append('guided loan setup must disclose full-time assumptions and provide a custom alternative')
+if not dependency_picker or dependency_picker.get('aria-describedby') != 'loanEnrollmentHelp':
+    errors.append('dependency picker must be linked to the loan enrollment note')
 advanced=soup.find(id='loanAdvancedDetails')
 for advanced_id in ['loanPlanTable','loanRateTable','resetLoanPlanButton']:
     if not advanced or not advanced.find(id=advanced_id): errors.append(f'advanced loan control escaped disclosure: #{advanced_id}')

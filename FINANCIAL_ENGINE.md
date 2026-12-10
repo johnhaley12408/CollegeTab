@@ -76,7 +76,7 @@ For any academic year with private principal above $0, CollegeTab requires that 
 
 ## 5. Federal borrowing limits and eligibility
 
-CollegeTab applies current undergraduate annual and aggregate Direct Loan limits by grade level and dependency status.
+CollegeTab uses standard full-time undergraduate annual Direct Loan limits and aggregate limits by grade level and dependency status. It does not calculate reduced limits based on enrollment or standard proration for shorter periods of study. Enter the school’s actual Direct Loan amounts through **Custom annual mix** if applicable. Beginning in award year 2026–27, [Federal Student Aid describes reduced limits for some less-than-full-time borrowers](https://fsapartners.ed.gov/knowledge-center/fsa-handbook/2026-2027/vol8/ch4-annual-aggregate-and-lifetime-loan-limits); [standard proration for certain shorter periods](https://fsapartners.ed.gov/knowledge-center/fsa-handbook/2026-2027/vol8/ch5-standard-loan-proration) is separate. The enrollment-based reduction does not apply to Parent PLUS.
 
 Dependent undergraduate combined Direct limits:
 
