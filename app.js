@@ -1858,6 +1858,7 @@ document.addEventListener('click', event => {
     const target = savedPlans.find(item => item.id === deleteButton.dataset.deletePlan && item.id !== plan.id);
     if (!target) return;
     pendingDeletePlanId = target.id;
+    $('#deletePlanError').hidden = true;
     $('#deletePlanCopy').textContent = `“${target.name}” will be removed from saved plans in this browser. This cannot be undone in the prototype.`;
     openDialog('deletePlanDialog');
     return;
@@ -2303,14 +2304,17 @@ $('#newPlanForm')?.addEventListener('submit', event => {
 
 $('#confirmDeletePlan')?.addEventListener('click', () => {
   if (!pendingDeletePlanId) return;
-  const before = savedPlans.length;
-  savedPlans = savedPlans.filter(item => item.id !== pendingDeletePlanId || item.id === plan.id);
-  const removed = savedPlans.length < before;
-  const saved = writeStorage(SAVED_PLANS_KEY, savedPlans);
+  const nextSavedPlans = savedPlans.filter(item => item.id !== pendingDeletePlanId || item.id === plan.id);
+  const removed = nextSavedPlans.length < savedPlans.length;
+  if (removed && !writeStorage(SAVED_PLANS_KEY, nextSavedPlans)) {
+    $('#deletePlanError').hidden = false;
+    return;
+  }
+  if (removed) savedPlans = nextSavedPlans;
   pendingDeletePlanId = '';
   closeDialog('deletePlanDialog');
   renderSaved();
-  showToast(!removed ? 'That plan is no longer available.' : saved ? 'Saved local plan deleted.' : 'Plan removed for this session; local storage is unavailable.');
+  showToast(removed ? 'Saved local plan deleted.' : 'That plan is no longer available.');
 });
 
 // Settings.

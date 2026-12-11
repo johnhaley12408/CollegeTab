@@ -253,7 +253,35 @@ function snapshot(doc) {
   assert(snapshot(doc).fingerprints.every((fingerprint, index) =>
     fingerprint !== costEdited.fingerprints[index] && fingerprint !== 'Model inputs required'),
     'new shared assumptions did not reach both ready models');
-  result.textContent = 'PASS: setup, school lookup isolation, edited costs and assumptions, phone comparison, and saved plans';
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'Disposable current plan';
+  doc.querySelector('#newPlanForm').requestSubmit();
+  doc = await open('saved', 'delete-retry');
+  const deleteTarget = '[data-delete-plan="' + id + '"]';
+  const currentBeforeDelete = localStorage.getItem(currentKey);
+  const savedBeforeDelete = localStorage.getItem(savedKey);
+  assert(doc.querySelector(deleteTarget), 'archived fixture not available to delete');
+  doc.querySelector(deleteTarget).click();
+  const deleteDialog = doc.querySelector('#deletePlanDialog');
+  const storagePrototype = frame.contentWindow.Storage.prototype;
+  const originalSetItem = storagePrototype.setItem;
+  storagePrototype.setItem = function(key, item) {
+    if (key === savedKey) throw Error('simulated write failure');
+    return originalSetItem.call(this, key, item);
+  };
+  try {
+    doc.querySelector('#confirmDeletePlan').click();
+    assert(deleteDialog.open && !doc.querySelector('#deletePlanError').hidden &&
+      doc.querySelector(deleteTarget) && localStorage.getItem(savedKey) === savedBeforeDelete &&
+      localStorage.getItem(currentKey) === currentBeforeDelete, 'blocked deletion did not preserve the plan and the retry dialog');
+  } finally {
+    storagePrototype.setItem = originalSetItem;
+  }
+  doc.querySelector('#confirmDeletePlan').click();
+  assert(!deleteDialog.open && !doc.querySelector(deleteTarget) &&
+    !JSON.parse(localStorage.getItem(savedKey)).some(plan => plan.id === id) &&
+    localStorage.getItem(currentKey) === currentBeforeDelete, 'successful retry removed the wrong plan or failed to persist');
+  result.textContent = 'PASS: setup, school lookup, edited costs, phone comparison, saved plans, and deletion retry';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;
