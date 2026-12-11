@@ -140,9 +140,11 @@ function snapshot(doc) {
   // racing the IndexedDB thread in the fixture.
   Object.defineProperty(fallbackWindow, 'indexedDB', { configurable: true, value: undefined });
   const originalFetch = fallbackWindow.fetch.bind(fallbackWindow);
+  let liveLookupCalls = 0;
   fallbackWindow.fetch = (url, options) => {
     if (String(url).startsWith(fallbackWindow.CollegeTabData.API_BASE)) {
-      return Promise.resolve(new fallbackWindow.Response('Test rate limit', { status: 429 }));
+      liveLookupCalls++;
+      return Promise.resolve(new fallbackWindow.Response('Test rate limit', { status: 429, headers: { 'Retry-After': '120' } }));
     }
     if (url === 'data/ipeds-2025-identity.json') {
       return Promise.resolve(new fallbackWindow.Response(bundledJson, { status: 200 }));
@@ -167,6 +169,8 @@ function snapshot(doc) {
     'did not add the school during simulated rate limiting');
   assert(fallbackPage.querySelector('#annualCostOutput').textContent.trim() === '—',
     'unavailable cost was shown as a dollar amount');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(liveLookupCalls === 1, 'school cost enrichment retried while the provider was rate limited');
   fallbackPage.querySelector('#removeSelectedCollege').click();
   // Exercise search, selection, and persistence through the real controls.
   const colleges = await open('colleges', 'lookup');

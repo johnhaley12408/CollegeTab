@@ -39,11 +39,13 @@ assert.strictEqual(merged.costs.tuitionFeesInState.value, 20000);
   assert.strictEqual(new Set(bundled.rows.map(row => row[0])).size, bundled.rows.length);
   const paths = [];
   let unavailable = false;
+  let clock = Date.parse('2026-12-11T07:00:00Z');
+  class TestClock extends Date { static now() { return clock; } }
   let directoryAvailable = true;
-  const sandbox = { ...context, window: {}, fetch: async url => {
+  const sandbox = { ...context, window: {}, Date: TestClock, fetch: async url => {
     paths.push(url);
     if (url === 'data/ipeds-2025-identity.json' && directoryAvailable) return { ok: true, json: async () => bundled };
-    if (unavailable) return { ok: false, status: 429, text: async () => 'quota' };
+    if (unavailable) return { ok: false, status: 429, headers: { get: () => '120' }, text: async () => 'quota' };
     return { ok: true, json: async () => ({ results: [row] }) };
   }};
   vm.runInNewContext(code, sandbox);
@@ -56,12 +58,23 @@ assert.strictEqual(merged.costs.tuitionFeesInState.value, 20000);
   const uconn = storrs.results.find(s => s.unitId === '129020');
   assert.strictEqual(uconn.identity.city, 'Storrs');
   assert.deepStrictEqual(Object.keys(uconn.costs), [], 'missing costs must not become zero');
+  clock += 60_000;
   const boston = await data.searchInstitutions('Northeastern University');
   assert.ok(boston.results.some(s => s.unitId === '167358' && s.identity.city === 'Boston'));
   const empty = await data.searchInstitutions('totally hypothetical college xyz xyz xyz');
   assert.strictEqual(empty.results.length, 0);
   assert.strictEqual(empty.source, 'bundled IPEDS directory');
   assert.strictEqual(paths.filter(url => url === 'data/ipeds-2025-identity.json').length, 1);
+  const callsBeforeRetry = paths.filter(url => url.startsWith(data.API_BASE)).length;
+  assert.strictEqual(callsBeforeRetry, 2, 'only the first rate-limited lookup may reach the provider');
+  await assert.rejects(data.fetchInstitutionByUnitId('129020'), /429/);
+  assert.strictEqual((await data.fetchInstitutionHistory(uconn)).historyError.includes('429'), true);
+  assert.strictEqual(paths.filter(url => url.startsWith(data.API_BASE)).length, callsBeforeRetry,
+    'cost and history must respect the same backoff');
+  clock += 60_001;
+  unavailable = false;
+  assert.strictEqual((await data.searchInstitutions('Example University')).source, 'College Scorecard API');
+  unavailable = true;
   directoryAvailable = false;
   const broken = { ...sandbox, window: {} };
   vm.runInNewContext(code, broken);

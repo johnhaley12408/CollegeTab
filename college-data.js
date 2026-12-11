@@ -11,6 +11,7 @@
   const HISTORY_YEARS = Array.from({ length: 11 }, (_, index) => 2015 + index);
   let directoryPromise = null;
   let fallbackDirectoryPromise = null;
+  let retryScorecardAt = 0;
 
   const OWNERSHIP = {
     1: 'Public',
@@ -304,12 +305,27 @@
     return `${API_BASE}?${params}`;
   }
 
+  function scorecardRetryTime(value, now) {
+    const retryAfter = String(value || '').trim();
+    const retryAt = /^\d+$/.test(retryAfter)
+      ? now + Number(retryAfter) * 1000
+      : Date.parse(retryAfter);
+    return Number.isFinite(retryAt) && retryAt >= now ? retryAt : now + 60_000;
+  }
+
   async function fetchJson(url, { timeoutMs = 9000 } = {}) {
+    const isScorecard = String(url).startsWith(API_BASE + '?');
+    if (isScorecard && Date.now() < retryScorecardAt) {
+      throw new Error('College Scorecard is temporarily rate limited (429).');
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
       if (!response.ok) {
+        if (isScorecard && response.status === 429) {
+          retryScorecardAt = Math.max(retryScorecardAt, scorecardRetryTime(response.headers?.get?.('Retry-After'), Date.now()));
+        }
         const detail = await response.text().catch(() => '');
         throw new Error(`College Scorecard request failed (${response.status}). ${detail}`.trim());
       }
