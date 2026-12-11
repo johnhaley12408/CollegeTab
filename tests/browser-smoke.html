@@ -152,14 +152,18 @@ function snapshot(doc) {
     return originalFetch(url, options);
   };
   const fallbackSearch = fallbackPage.querySelector('#collegeSearchInput');
-  fallbackSearch.value = 'University of Connecticut';
-  fallbackSearch.dispatchEvent(new Event('input', { bubbles: true }));
-  let fallbackResult;
-  for (let tries = 0; tries < 80 && !fallbackResult; tries++) {
-    await new Promise(resolve => setTimeout(resolve, 50));
-    fallbackResult = [...fallbackPage.querySelectorAll('[data-search-result]')]
-      .find(row => row.textContent.includes('UNITID 129020'));
-  }
+  const searchBackup = async (query, unitId) => {
+    fallbackSearch.value = query;
+    fallbackSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let tries = 0; tries < 80; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const row = [...fallbackPage.querySelectorAll('[data-search-result]:not(:disabled)')]
+        .find(button => button.textContent.includes('UNITID ' + unitId));
+      if (row) return row;
+    }
+    return null;
+  };
+  const fallbackResult = await searchBackup('University of Connecticut', '129020');
   assert(fallbackResult && fallbackResult.textContent.includes('tuition + fees unavailable') &&
     fallbackPage.querySelector('#collegeSearchState').textContent.includes('IPEDS BACKUP'),
     'bundled Storrs search: state=' + fallbackPage.querySelector('#collegeSearchState').textContent +
@@ -197,7 +201,41 @@ function snapshot(doc) {
   assert(value(fallbackPage, 'compareFundingGapA') === '$20,000' &&
     value(fallbackPage, 'compareDebtA') === '—', 'upfront gap was not shown separately from unmodeled debt');
   fallbackPage.querySelector('a[data-route="colleges"]').click();
-  fallbackPage.querySelector('#removeSelectedCollege').click();
+  // Finish the walkthrough with both fictional aid offers entered via the actual forms.
+  const applyOffer = amounts => {
+    const years = fallbackPage.querySelector('#costYears');
+    years.value = '1';
+    years.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const [field, amount] of Object.entries({
+      booksSupplies: 1000, transportation: 500, personalExpenses: 500,
+      growthRate: 0, familyContribution: 13000, ...amounts
+    })) enterBackupCost(field, amount);
+  };
+  applyOffer({ tuition: 15000, mandatoryFees: 3000, roomBoard: 9000, grantsScholarships: 10000 });
+  const oakland = await searchBackup('Northeastern University Oakland', '118888');
+  assert(oakland && oakland.textContent.includes('Oakland, CA'), 'backup did not distinguish the Oakland campus');
+  oakland.click();
+  applyOffer({ tuition: 28000, mandatoryFees: 2000, roomBoard: 8000, grantsScholarships: 27000 });
+  fallbackPage.querySelector('a[data-route="compare"]').click();
+  const practice = snapshot(fallbackPage);
+  assert(practice.schools.join(',') === 'ipeds-129020,ipeds-118888' &&
+    practice.text.slice(0,4).join('|') === '$29,000|$40,000|—|—' &&
+    practice.text.slice(10).join('|') === '$19,000|$13,000|$6,000|$0',
+    'practice offers did not distinguish sticker price, aid, and borrowing');
+  fits(fallbackPage,390,true);
+  const practiceId = JSON.parse(localStorage.getItem(currentKey)).id;
+  fallbackPage.querySelector('[data-new-plan]').click();
+  fallbackPage.querySelector('#newPlanNameInput').value = 'Temporary practice plan';
+  fallbackPage.querySelector('#newPlanForm').requestSubmit();
+  const savedPractice = await open('saved', 'practice-saved');
+  const loadPractice = savedPractice.querySelector('[data-load-plan="' + practiceId + '"]');
+  assert(loadPractice, 'practice plan was not archived');
+  loadPractice.click();
+  const reopenedPractice = await open('compare', 'practice-reopened');
+  assert(JSON.stringify(snapshot(reopenedPractice)) === JSON.stringify(practice),
+    'reopening the walkthrough changed the two costs or funding gaps');
+  // The next isolated workflow needs the initial setup without the two practice schools.
+  localStorage.setItem(currentKey, JSON.stringify(firstRun));
   // Exercise search, selection, and persistence through the real controls.
   const colleges = await open('colleges', 'lookup');
   const appWindow = frame.contentWindow;
@@ -402,7 +440,7 @@ function snapshot(doc) {
   assert(!deleteDialog.open && !doc.querySelector(deleteTarget) &&
     !JSON.parse(localStorage.getItem(savedKey)).some(plan => plan.id === id) &&
     localStorage.getItem(currentKey) === currentBeforeDelete, 'successful retry removed the wrong plan or failed to persist');
-  result.textContent = 'PASS: setup, school lookup, edited costs, phone comparison, saved plans, and deletion retry';
+  result.textContent = 'PASS: two-offer walkthrough, edited costs, phone comparison, saved plans, and deletion retry';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;
