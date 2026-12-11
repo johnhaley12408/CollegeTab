@@ -65,7 +65,7 @@ if 'Finish financing:' not in appjs: errors.append('incomplete financing must bl
 
 if "const compareDone = plan.schools.some(school => calculateScenarioForSchool(school).result?.ready);" not in appjs:
     errors.append('one complete model must mark the review step complete')
-for required_copy in ['SECOND MODEL OPTIONAL', 'Your completed model does not need more input.', 'COMPLETE ONE MODEL TO REVIEW YOUR PLAN.']:
+for required_copy in ['SECOND MODEL OPTIONAL', 'Your completed model does not need more input.', 'COMPARE COSTS AS YOU GO.']:
     if required_copy not in appjs: errors.append(f'compare readiness copy missing: {required_copy}')
 if 'COMPLETE BOTH MODELS TO SEE THE LONG-RANGE DIFFERENCE.' in appjs:
     errors.append('compare view still mislabels an optional second model as required setup')
