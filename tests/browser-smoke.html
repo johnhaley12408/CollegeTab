@@ -74,7 +74,7 @@ function fits(doc, width, mobile) {
 function snapshot(doc) {
   return {
     schools: ['A','B'].map(side => doc.querySelector('#compareSelect' + side).value),
-    text: ['TotalCost','Debt','FederalDebt','PrivateDebt','NetWorth'].flatMap(metric =>
+    text: ['TotalCost','Debt','FederalDebt','PrivateDebt','NetWorth','AfterGrants','FundingGap'].flatMap(metric =>
       ['A','B'].map(side => value(doc, 'compare' + metric + side))),
     fingerprints: ['A','B'].map(side => doc.querySelector('#compareHead' + side + ' small').textContent.trim())
   };
@@ -171,6 +171,29 @@ function snapshot(doc) {
     'unavailable cost was shown as a dollar amount');
   await new Promise(resolve => setTimeout(resolve, 0));
   assert(liveLookupCalls === 1, 'school cost enrichment retried while the provider was rate limited');
+  const backupCostForm = fallbackPage.querySelector('#collegeCostForm');
+  const enterBackupCost = (field, amount) => {
+    const input = backupCostForm.elements[field];
+    input.value = String(amount);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  for (const [field, amount] of Object.entries({
+    tuition: 17000, mandatoryFees: 1000, roomBoard: 10000, booksSupplies: 1000,
+    transportation: 500, personalExpenses: 500, growthRate: 0, grantsScholarships: 12000
+  })) enterBackupCost(field, amount);
+  fallbackPage.querySelector('a[data-route="compare"]').click();
+  assert(value(fallbackPage, 'compareTotalCostA') === '$120,000' &&
+    value(fallbackPage, 'compareAfterGrantsA') === '$72,000' &&
+    value(fallbackPage, 'compareFundingGapA') === '—' &&
+    value(fallbackPage, 'compareDebtA') === '—', 'cost comparison hid usable figures or assumed unspecified family funding');
+  fallbackPage.querySelector('a[data-route="colleges"]').click();
+  enterBackupCost('familyContribution', 13000);
+  assert(value(fallbackPage, 'borrowingOutput') === '$20,000', 'manual estimates did not complete the four-year funding gap');
+  fallbackPage.querySelector('a[data-route="compare"]').click();
+  assert(value(fallbackPage, 'compareFundingGapA') === '$20,000' &&
+    value(fallbackPage, 'compareDebtA') === '—', 'upfront gap was not shown separately from unmodeled debt');
+  fallbackPage.querySelector('a[data-route="colleges"]').click();
   fallbackPage.querySelector('#removeSelectedCollege').click();
   // Exercise search, selection, and persistence through the real controls.
   const colleges = await open('colleges', 'lookup');
@@ -237,6 +260,8 @@ function snapshot(doc) {
   assert(schoolReady(doc, 'B').includes('MODEL READY'), schoolReady(doc, 'B'));
   const expected = snapshot(doc);
   assert(expected.text[0] === '$40,000' && expected.text[1] === '$29,000', 'incorrect projected prices: ' + expected.text.slice(0,2));
+  assert(expected.text.slice(10).join(',') === '$13,000,$19,000,$0,$6,000',
+    'side-by-side after-grant costs or funding gaps are incorrect');
   assert(expected.text[2] === '$0' && Number(expected.text[3].replace(/[^0-9.]/g, '')) >= 6000,
     'expected only the second school to need borrowing');
   assert(Number(expected.text[7].replace(/[^0-9.]/g, '')) > 0, 'guided gap should include private debt');

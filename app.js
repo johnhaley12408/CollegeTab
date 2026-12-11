@@ -687,6 +687,12 @@ function calculateSchoolModel(school) {
   const funding = validYears && fundingInputsComplete
     ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual, attendanceYears: validYears }) ?? null
     : null;
+  const grantFunding = validYears && grantsAnnual != null
+    ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual: 0, attendanceYears: validYears }) ?? null
+    : null;
+  const afterGrants = projectedCost != null && grantFunding != null
+    ? window.CollegeTabCostMath?.borrowingRequirement(projectedCost, grantFunding) ?? null
+    : null;
   const borrowing = projectedCost != null && funding != null
     ? window.CollegeTabCostMath?.borrowingRequirement(projectedCost, funding) ?? null
     : null;
@@ -705,6 +711,7 @@ function calculateSchoolModel(school) {
     projectionBaseYear,
     projectionStartYear,
     projectedCost,
+    afterGrants,
     funding,
     borrowing,
     grantsAnnual,
@@ -1153,8 +1160,14 @@ function renderCompare() {
   renderScenarioReadiness($('#compareReadinessA'), a, bundleA, 'a');
   renderScenarioReadiness($('#compareReadinessB'), b, bundleB, 'b', resultA?.ready === true);
 
+  for (const [side, school, bundle] of [['A', a, bundleA], ['B', b, bundleB]]) {
+    const costs = bundle.model || (school ? calculateSchoolModel(school) : null);
+    setMetric(`compareTotalCost${side}`, costs?.projectedCost);
+    setMetric(`compareAfterGrants${side}`, costs?.afterGrants);
+    setMetric(`compareFundingGap${side}`, costs?.borrowing);
+  }
+
   const map = [
-    ['compareTotalCost', r => r.college.totalCost, formatMoneyOrDash],
     ['compareDebt', r => r.college.graduationDebt, formatMoneyOrDash],
     ['compareFederalDebt', r => r.loan.student.federalDebtAtGraduation, formatMoneyOrDash],
     ['comparePrivateDebt', r => r.loan.student.privateDebtAtGraduation, formatMoneyOrDash],
@@ -1187,7 +1200,7 @@ function renderCompare() {
       verdict.innerHTML = `<span class="fl-mono">PLAN READY</span><strong>${escapeHtml(readySchool.name)} IS COMPLETE.</strong><small>Add or finish a second college model to unlock the long-range side-by-side difference. Your completed model does not need more input.</small>`;
     } else {
       verdict.className = 'scenario-verdict';
-      verdict.innerHTML = '<span class="fl-mono">SCENARIO SIGNAL</span><strong>COMPLETE ONE MODEL TO REVIEW YOUR PLAN.</strong><small>After the first model is ready, you can optionally add a second path for a side-by-side comparison.</small>';
+      verdict.innerHTML = '<span class="fl-mono">SCENARIO SIGNAL</span><strong>COMPARE COSTS AS YOU GO.</strong><small>Costs and funding gaps appear as you enter them. Complete a scenario to see loan repayment and long-term estimates. A second school is optional.</small>';
     }
   }
 }
