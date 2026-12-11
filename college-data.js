@@ -13,6 +13,20 @@
   let fallbackDirectoryPromise = null;
   let retryScorecardAt = 0;
 
+  // Federal institution IDs with evidence of a change in reporting continuity.
+  const COST_HISTORY_BREAKS = Object.freeze({
+    '118888': Object.freeze({
+      firstComparableYear: 2023,
+      note: 'This ID includes a predecessor institution. Earlier reported costs are excluded from the current forecast.',
+      sourceUrl: 'https://nces.ed.gov/ipeds/institution-profile/118888'
+    })
+  });
+
+  function costHistoryBoundary(unitId) {
+    const key = String(unitId || '');
+    return Object.hasOwn(COST_HISTORY_BREAKS, key) ? COST_HISTORY_BREAKS[key] : null;
+  }
+
   const OWNERSHIP = {
     1: 'Public',
     2: 'Private nonprofit',
@@ -547,6 +561,7 @@
     DATASET_RELEASE_DATE,
     BASE_COST_YEAR,
     canonicalSchema,
+    costHistoryBoundary,
     loadCanonicalDirectory,
     searchInstitutions,
     fetchInstitutionByUnitId,

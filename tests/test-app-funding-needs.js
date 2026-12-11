@@ -133,3 +133,29 @@ const [incomplete] = makeEffectiveRows({ scenario: { ...scenario, privateAprAssu
 assert.strictEqual(incomplete.privateApr, null);
 assert.strictEqual(incomplete.privateFeeRate, null);
 console.log('PASS test-guided-private-loan-percentages');
+
+const vm = require('vm');
+const federal = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'college-data.js'), 'utf8'), federal);
+const historyModel = new Function('window', `
+${appSource.slice(appSource.indexOf('function sourceValue('), appSource.indexOf('function calculateSchoolModel('))}
+return { selectedCostSources, historicalGrowthForSchool };
+`)({ ...federal.window, CollegeTabCostMath: require('../college-cost-math.js') });
+const annualHistory = (year, annualCost) => {
+  const field = value => ({ value, source: { academicYear: `${year}-${String(year + 1).slice(-2)}` } });
+  return { year, label: field(0).source.academicYear, tuitionFeesInState: field(annualCost - 14000),
+    booksSupplies: field(1000), roomBoardOnCampus: field(12000), otherExpensesOnCampus: field(1000) };
+};
+const historyRows = [annualHistory(2020, 52000), annualHistory(2021, 53000),
+  annualHistory(2023, 86000), annualHistory(2024, 90000), annualHistory(2025, 93000)];
+const changedCampus = { unitId: '118888', record: { history: historyRows }, cost: { living: 'oncampus' } };
+const separated = historyModel.historicalGrowthForSchool(changedCampus);
+assert.deepStrictEqual(separated.observations.map(x => x.year), [2023, 2024, 2025]);
+assert.ok(Math.abs(separated.rate - ((93000 / 86000) ** 0.5 - 1)) < 1e-10);
+assert.strictEqual(changedCampus.record.history.length, 5, 'retain predecessor rows in the underlying record');
+assert.strictEqual(historyModel.historicalGrowthForSchool({ ...changedCampus, unitId: '167358' }).observations.length, 5);
+assert.strictEqual(historyModel.historicalGrowthForSchool({ ...changedCampus, cost: { living: 'withfamily' } }).rate, null);
+const oldOnly = { ...changedCampus, record: { history: historyRows.slice(0, 2), costs: historyRows[1] } };
+assert.strictEqual(historyModel.selectedCostSources(oldOnly).tuitionFees, null);
+assert.strictEqual(historyModel.historicalGrowthForSchool(oldOnly).rate, null);
+console.log('PASS test-cost-history-continuity');

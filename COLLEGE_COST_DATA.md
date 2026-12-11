@@ -136,3 +136,7 @@ For an individual saved plan, a user override can supersede the displayed calcul
 - `data/college-record.schema.json` — canonical record schema
 - `data/README.md` — data refresh/build instructions
 - `tests/` — deterministic fixtures and validation scripts
+
+## Reporting continuity
+
+A federal institution identifier can span an institutional change. Apply a documented first comparable year to historical cost selection and growth, and retain earlier records without counting them as current observations. The rule for UNITID 118888 starts in 2023, the first complete post-change observation returned by the federal feed. See the [current NCES profile](https://nces.ed.gov/ipeds/institution-profile/118888) and [predecessor report](https://nces.ed.gov/IPEDS/DFR/2021/ReportPDF.aspx?unitid=118888). If fewer than two comparable complete observations remain, use an explicit growth assumption rather than extrapolating across the break. Living with family also requires a manual growth assumption because the historical data lack comparable housing costs.

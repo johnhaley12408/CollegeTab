@@ -561,6 +561,16 @@ function sourceValue(record, key) {
 }
 
 
+function costHistoryBoundary(school) {
+  return window.CollegeTabData?.costHistoryBoundary?.(school?.unitId || school?.record?.unitId) || null;
+}
+
+function comparableCostHistory(school) {
+  const rows = school?.record?.history || [];
+  const boundary = costHistoryBoundary(school);
+  return boundary ? rows.filter(row => Number(row?.year) >= boundary.firstComparableYear) : rows;
+}
+
 function selectedCostSources(school) {
   const record = school?.record;
   const residency = school?.cost?.residency === 'out_of_state' ? 'out_of_state' : 'in_state';
@@ -569,7 +579,7 @@ function selectedCostSources(school) {
   const roomKey = living === 'oncampus' ? 'roomBoardOnCampus' : living === 'offcampus' ? 'roomBoardOffCampus' : null;
   const otherKey = living === 'oncampus' ? 'otherExpensesOnCampus' : living === 'offcampus' ? 'otherExpensesOffCampus' : 'otherExpensesWithFamily';
 
-  const completeHistory = (record?.history || [])
+  const completeHistory = comparableCostHistory(school)
     .slice()
     .sort((a, b) => Number(b.year) - Number(a.year))
     .find(entry => {
@@ -596,15 +606,22 @@ function selectedCostSources(school) {
     };
   }
 
+  const boundary = costHistoryBoundary(school);
+  const currentSource = key => {
+    const item = key ? record?.costs?.[key] : null;
+    if (!item || (boundary && (sourceAcademicStartYear(item.source) ?? 0) < boundary.firstComparableYear)) return null;
+    return item.source || null;
+  };
+  const currentValue = key => !boundary || currentSource(key) ? sourceValue(record, key) : null;
   return {
-    tuitionFees: sourceValue(record, tuitionKey),
-    roomBoard: roomKey ? sourceValue(record, roomKey) : null,
-    booksSupplies: sourceValue(record, 'booksSupplies'),
-    otherCombined: sourceValue(record, otherKey),
-    tuitionSource: record?.costs?.[tuitionKey]?.source || null,
-    roomSource: roomKey ? record?.costs?.[roomKey]?.source || null : null,
-    booksSource: record?.costs?.booksSupplies?.source || null,
-    otherSource: record?.costs?.[otherKey]?.source || null,
+    tuitionFees: currentValue(tuitionKey),
+    roomBoard: roomKey ? currentValue(roomKey) : null,
+    booksSupplies: currentValue('booksSupplies'),
+    otherCombined: currentValue(otherKey),
+    tuitionSource: currentSource(tuitionKey),
+    roomSource: currentSource(roomKey),
+    booksSource: currentSource('booksSupplies'),
+    otherSource: currentSource(otherKey),
     tuitionKey,
     roomKey,
     otherKey,
@@ -633,7 +650,7 @@ function historyAnnualCost(entry, school) {
 }
 
 function historicalGrowthForSchool(school) {
-  const observations = (school?.record?.history || [])
+  const observations = comparableCostHistory(school)
     .map(entry => ({ year: Number(entry.year), label: entry.label, value: historyAnnualCost(entry, school) }))
     .filter(item => Number.isInteger(item.year) && Number.isFinite(item.value) && item.value > 0)
     .sort((a, b) => a.year - b.year);
@@ -886,10 +903,20 @@ function renderCollegeCostWorkspace() {
   $('[data-reset-cost="booksSupplies"]').disabled = model.source.booksSupplies == null;
 
   $('#historicalGrowthDisplay').textContent = model.history.rate != null ? `${(model.history.rate * 100).toFixed(1)}% / YR` : '—';
-  if (model.history.rate != null) $('#historicalGrowthPeriod').textContent = `${model.history.period} CAGR · ${model.history.observations.length} usable annual observations.`;
-  else if (record?.historyError) $('#historicalGrowthPeriod').textContent = 'Historical federal data could not be loaded. Enter a projection growth-rate override to continue.';
-  else if (record?.history?.length) $('#historicalGrowthPeriod').textContent = 'Not enough complete annual observations for the selected residency/living arrangement.';
-  else $('#historicalGrowthPeriod').textContent = 'Loading annual IPEDS history…';
+  const boundary = costHistoryBoundary(school);
+  const growthPeriod = $('#historicalGrowthPeriod');
+  if (model.history.rate != null) {
+    growthPeriod.textContent = `${model.history.period} CAGR · ${model.history.observations.length} usable annual observations.`;
+    if (boundary) growthPeriod.textContent += ' Predecessor institution prices are excluded.';
+  } else if (school.cost.living === 'withfamily') {
+    growthPeriod.textContent = 'Federal history does not include comparable housing costs for living with family. Enter a growth-rate override to continue.';
+  } else if (record?.historyError) {
+    growthPeriod.textContent = 'Historical federal data could not be loaded. Enter a projection growth-rate override to continue.';
+  } else if (boundary || record?.history?.length) {
+    growthPeriod.textContent = 'Not enough comparable cost history. Enter a projection growth-rate override to continue.';
+  } else {
+    growthPeriod.textContent = 'No comparable history is available yet. You can enter a growth-rate override.';
+  }
 
   renderCostOutputs(school);
 }
