@@ -130,6 +130,31 @@ function snapshot(doc) {
   const resumed = await open('onboarding', 'resume-setup');
   assert(resumed.querySelector('#planNameInput').value === setupName &&
     resumed.querySelector('#startYearInput').value === startYear, 'setup inputs did not survive reload');
+  // Exercise the actual adapter and bundled file with a simulated federal quota error.
+  const fallbackPage = await open('colleges', 'fallback-search');
+  const fallbackWindow = frame.contentWindow;
+  const originalFetch = fallbackWindow.fetch.bind(fallbackWindow);
+  fallbackWindow.fetch = (url, options) => String(url).startsWith(fallbackWindow.CollegeTabData.API_BASE)
+    ? Promise.resolve(new fallbackWindow.Response('Test rate limit', { status: 429 }))
+    : originalFetch(url, options);
+  const fallbackSearch = fallbackPage.querySelector('#collegeSearchInput');
+  fallbackSearch.value = 'University of Connecticut';
+  fallbackSearch.dispatchEvent(new Event('input', { bubbles: true }));
+  let fallbackResult;
+  for (let tries = 0; tries < 80 && !fallbackResult; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    fallbackResult = [...fallbackPage.querySelectorAll('[data-search-result]')]
+      .find(row => row.textContent.includes('UNITID 129020'));
+  }
+  assert(fallbackResult && fallbackResult.textContent.includes('tuition + fees unavailable') &&
+    fallbackPage.querySelector('#collegeSearchState').textContent.includes('IPEDS BACKUP'),
+    'real bundled directory did not show Storrs with clearly missing tuition');
+  fallbackResult.click();
+  assert(JSON.parse(localStorage.getItem(currentKey)).schools[0]?.unitId === '129020',
+    'did not add the school during simulated rate limiting');
+  assert(fallbackPage.querySelector('#annualCostOutput').textContent.trim() === '—',
+    'unavailable cost was shown as a dollar amount');
+  fallbackPage.querySelector('#removeSelectedCollege').click();
   // Exercise search, selection, and persistence through the real controls.
   const colleges = await open('colleges', 'lookup');
   const appWindow = frame.contentWindow;

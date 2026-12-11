@@ -345,6 +345,7 @@ let projectionSchoolId = plan.schools[0]?.id || '';
 let collegeSearchTimer;
 let collegeSearchToken = 0;
 let lastCollegeSearchResults = [];
+let lastCollegeSearchSource = 'none';
 let costPersistTimer;
 
 function hasMeaningfulPlanData(candidate) {
@@ -800,7 +801,7 @@ function renderCostOutputs(school = plan.schools.find(item => item.id === select
   $('#annualCostOutput').textContent = formatMoneyOrDash(model.annualCost);
   $('#annualCostNote').textContent = model.complete
     ? `${school.cost.residency === 'out_of_state' ? 'Out-of-state' : 'In-state'} · ${school.cost.living === 'oncampus' ? 'on campus' : school.cost.living === 'offcampus' ? 'off campus' : 'with family'}${model.hasCostOverride ? ' · includes user override(s), treated as current-year values' : model.source.alignedAcademicYear ? ` · latest complete federal year ${model.source.alignedAcademicYear}` : ' · latest available federal values'}.`
-    : 'One or more selected cost components need a source or override.';
+    : 'One or more costs are missing. If federal figures are unavailable, enter the amounts from the school’s cost estimate.';
   $('#projectedCostOutput').textContent = formatMoneyOrDash(model.projectedCost);
   if (!model.validYears) $('#projectedCostNote').textContent = 'Choose expected years of attendance.';
   else if (model.growthRate == null) $('#projectedCostNote').textContent = 'Enter a growth rate or load enough historical observations.';
@@ -1910,6 +1911,7 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
   if (!shell || !input || !state) return;
   const results = Array.isArray(payload.results) ? payload.results : [];
   lastCollegeSearchResults = results;
+  lastCollegeSearchSource = payload.source;
   const cleanQuery = String(query || '').trim();
   input.setAttribute('aria-expanded', String(results.length > 0));
 
@@ -1925,18 +1927,21 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
     state.textContent = 'SEARCHING';
     return;
   }
-  if (payload.error && !results.length) {
+  if (payload.error && !results.length && payload.source !== 'bundled IPEDS directory') {
     shell.innerHTML = `<div class="college-search-message college-search-message--error"><strong>FEDERAL SEARCH UNAVAILABLE.</strong><span>${escapeHtml(payload.error?.message || String(payload.error))}</span><small>CollegeTab will not invent a college record. Check the connection or configure a production College Scorecard API key.</small></div>`;
     state.textContent = 'UNAVAILABLE';
     return;
   }
   if (!results.length) {
-    shell.innerHTML = '<div class="college-search-message">No matching undergraduate institutions found.</div>';
+    const bundledOnly = payload.source === 'bundled IPEDS directory';
+    shell.innerHTML = bundledOnly
+      ? '<div class="college-search-message">No match in the backup directory. Try the full school name or city. Live search is unavailable.</div>'
+      : '<div class="college-search-message">No matching undergraduate institutions found.</div>';
     state.textContent = '0 RESULTS';
     return;
   }
 
-  const sourceLabel = payload.source === 'local cache' ? 'LOCAL CACHE' : payload.source === 'IPEDS canonical directory' ? 'IPEDS DIRECTORY' : 'FEDERAL DATA';
+  const sourceLabel = payload.source === 'local cache' ? 'LOCAL CACHE' : payload.source === 'IPEDS canonical directory' ? 'IPEDS DIRECTORY' : payload.source === 'bundled IPEDS directory' ? 'IPEDS BACKUP · LIVE SEARCH UNAVAILABLE' : 'FEDERAL DATA';
   state.textContent = `${results.length} SHOWN · ${sourceLabel}`;
   shell.innerHTML = results.map((record, index) => {
     const identity = record.identity || {};
@@ -2001,7 +2006,7 @@ async function addCollegeRecord(record) {
   selectedSchoolId = school.id;
   ensureCompareSelection();
   persistPlan({ archive: true });
-  renderCollegeSearchResults({ results: lastCollegeSearchResults, source: 'College Scorecard API' }, $('#collegeSearchInput')?.value || '');
+  renderCollegeSearchResults({ results: lastCollegeSearchResults, source: lastCollegeSearchSource }, $('#collegeSearchInput')?.value || '');
   showToast(`${school.name} added. Loading historical cost observations…`);
 
   // A changed plan or re-added institution may reuse this ID but not this object.

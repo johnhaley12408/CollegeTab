@@ -37,7 +37,15 @@ With Python 3 and Chrome or Chromium installed, run `python tests/run-browser-sm
 
 ## Nationwide IPEDS directory
 
-The repository intentionally does not label a stale demo list as “all U.S. colleges.” Build the canonical institution universe from the official IPEDS Directory/HD CSV:
+CollegeTab uses the live Scorecard search first. When live search fails and no matching cached result exists, the bundled [IPEDS HD2025 directory](https://nces.ed.gov/ipeds/datacenter/DataFiles.aspx?year=2025&surveyNumber=1) supplies school identities only. It does not contain tuition, fees, or cost history; use the school's own cost figures if enrichment is unavailable. Regenerate the fallback from the official UTF-8 HD2025 CSV with:
+
+```bash
+node scripts/build-ipeds-directory.mjs --input /path/to/hd2025.csv --survey-year 2025 \
+  --source-url https://nces.ed.gov/ipeds/complete-data-files/HD2025.zip \
+  --compact --out data/ipeds-2025-identity.json
+```
+
+For a custom full canonical directory rather than the bundled fallback:
 
 ```bash
 node scripts/build-ipeds-directory.mjs \
