@@ -136,6 +136,9 @@ function snapshot(doc) {
   const bundledJson = await bundledResponse.text();
   const fallbackPage = await open('colleges', 'fallback-search');
   const fallbackWindow = frame.contentWindow;
+  // A fresh profile contributes no cache entries. Avoid Chromium virtual time
+  // racing the IndexedDB thread in the fixture.
+  Object.defineProperty(fallbackWindow, 'indexedDB', { configurable: true, value: undefined });
   const originalFetch = fallbackWindow.fetch.bind(fallbackWindow);
   fallbackWindow.fetch = (url, options) => {
     if (String(url).startsWith(fallbackWindow.CollegeTabData.API_BASE)) {
