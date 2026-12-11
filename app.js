@@ -339,6 +339,7 @@ if (!Array.isArray(savedPlans)) savedPlans = [];
 savedPlans = savedPlans.filter(item => item && typeof item === 'object').map(normalizePlan).filter(hasMeaningfulPlanData);
 let onboardingStep = 1;
 let pendingDeletePlanId = '';
+let pendingSchoolRemoval = null;
 let toastTimer;
 let selectedSchoolId = plan.schools[0]?.id || '';
 let projectionSchoolId = plan.schools[0]?.id || '';
@@ -356,13 +357,13 @@ function hasMeaningfulPlanData(candidate) {
     || Boolean(item.career.careerName || item.career.startSalary !== '');
 }
 
-function ensureCompareSelection() {
-  const ids = plan.schools.map(school => school.id);
-  let aId = ids.includes(plan.compare?.aId) ? plan.compare.aId : (ids[0] || '');
-  let bId = ids.includes(plan.compare?.bId) && plan.compare.bId !== aId ? plan.compare.bId : '';
+function ensureCompareSelection(targetPlan = plan) {
+  const ids = targetPlan.schools.map(school => school.id);
+  let aId = ids.includes(targetPlan.compare?.aId) ? targetPlan.compare.aId : (ids[0] || '');
+  let bId = ids.includes(targetPlan.compare?.bId) && targetPlan.compare.bId !== aId ? targetPlan.compare.bId : '';
   if (!bId) bId = ids.find(id => id !== aId) || '';
   if (!aId && bId) aId = ids.find(id => id !== bId) || '';
-  plan.compare = { aId, bId };
+  targetPlan.compare = { aId, bId };
 }
 
 function markSaving() {
@@ -392,7 +393,7 @@ function markSaveFailed() {
 }
 
 function archivePlan(planToArchive) {
-  if (!hasMeaningfulPlanData(planToArchive)) return true;
+  if (!hasMeaningfulPlanData(planToArchive) && !savedPlans.some(item => item.id === planToArchive.id)) return true;
   const snapshot = normalizePlan(JSON.parse(JSON.stringify(planToArchive)));
   const existingIndex = savedPlans.findIndex(item => item.id === snapshot.id);
   const nextSavedPlans = savedPlans.slice();
@@ -1881,12 +1882,7 @@ document.addEventListener('click', event => {
 
   const removeSchool = event.target.closest('[data-remove-school]');
   if (removeSchool) {
-    const id = removeSchool.dataset.removeSchool;
-    const school = plan.schools.find(item => item.id === id);
-    plan.schools = plan.schools.filter(item => item.id !== id);
-    ensureCompareSelection();
-    persistPlan({ archive: true });
-    showToast(`${school?.name || 'College'} removed from this plan.`);
+    askToRemoveSchool(removeSchool.dataset.removeSchool);
     return;
   }
 
@@ -2187,14 +2183,35 @@ $('#collegeCostForm')?.addEventListener('click', event => {
   updateSelectedSchoolCost(school => { if (Object.hasOwn(school.cost.overrides, key)) school.cost.overrides[key] = null; });
 });
 
-$('#removeSelectedCollege')?.addEventListener('click', () => {
-  const school = plan.schools.find(item => item.id === selectedSchoolId);
+function askToRemoveSchool(id) {
+  const school = plan.schools.find(item => item.id === id);
   if (!school) return;
-  plan.schools = plan.schools.filter(item => item.id !== selectedSchoolId);
-  selectedSchoolId = plan.schools[0]?.id || '';
-  ensureCompareSelection();
-  persistPlan({ archive: true });
-  showToast(`${school.name} removed from this plan.`);
+  pendingSchoolRemoval = { plan, school };
+  $('#removeCollegeCopy').textContent = `This removes ${school.name} and its cost, aid, and loan inputs from this plan. Other schools stay in the plan.`;
+  $('#removeCollegeError').hidden = true;
+  openDialog('removeCollegeDialog');
+}
+
+$('#removeSelectedCollege')?.addEventListener('click', () => askToRemoveSchool(selectedSchoolId));
+$('#confirmRemoveCollege')?.addEventListener('click', () => {
+  const pending = pendingSchoolRemoval;
+  if (!$('#removeCollegeDialog')?.open || pending?.plan !== plan || !plan.schools.includes(pending.school)) return;
+  const nextPlan = { ...plan, schools: plan.schools.filter(item => item !== pending.school), updatedAt: nowIso() };
+  ensureCompareSelection(nextPlan);
+  if (!writeStorage(CURRENT_PLAN_KEY, nextPlan)) {
+    $('#removeCollegeError').hidden = false;
+    return;
+  }
+  plan = nextPlan;
+  const archived = archivePlan(plan);
+  pendingSchoolRemoval = null;
+  closeDialog('removeCollegeDialog');
+  renderAll();
+  $('#collegeSearchInput')?.focus();
+  if (archived) markSaved();
+  else markSaveFailed();
+  showToast(archived ? `${pending.school.name} removed from this plan.`
+    : 'School removed from the current plan, but the browser could not update the archived copy.');
 });
 
 $('#compareSelectA')?.addEventListener('change', event => setCompareSide('a', event.target.value));

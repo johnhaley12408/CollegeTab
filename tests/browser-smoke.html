@@ -282,7 +282,29 @@ function snapshot(doc) {
   (await search()).click();
   assert(readSchools()[0]?.unitId === fictional.unitId && pendingHistory.length === 1,
     'adding the search result did not save the school');
+  const beforeRemoval = localStorage.getItem(currentKey);
+  colleges.querySelector('[data-remove-school]').click();
+  const removeDialog = colleges.querySelector('#removeCollegeDialog');
+  assert(removeDialog.open && localStorage.getItem(currentKey) === beforeRemoval,
+    'shortlist remove control changed the plan before confirmation');
+  removeDialog.querySelector('button[autofocus]').click();
+  assert(!removeDialog.open && localStorage.getItem(currentKey) === beforeRemoval, 'canceling removed the school');
   colleges.querySelector('#removeSelectedCollege').click();
+  const removeStorage = colleges.defaultView.Storage.prototype;
+  const originalRemoveWrite = removeStorage.setItem;
+  removeStorage.setItem = function(key, value) {
+    if (key === currentKey) throw Error('simulated write failure');
+    return originalRemoveWrite.call(this, key, value);
+  };
+  try {
+    colleges.querySelector('#confirmRemoveCollege').click();
+    assert(removeDialog.open && !colleges.querySelector('#removeCollegeError').hidden &&
+      localStorage.getItem(currentKey) === beforeRemoval, 'a blocked removal did not preserve the school');
+  } finally {
+    removeStorage.setItem = originalRemoveWrite;
+  }
+  colleges.querySelector('#confirmRemoveCollege').click();
+  assert(!removeDialog.open, 'successful removal did not close the dialog');
   assert(readSchools().length === 0, 'removing the school did not update the plan');
   (await search()).click();
   assert(pendingHistory.length === 2, 're-adding the school did not start a fresh history lookup');
