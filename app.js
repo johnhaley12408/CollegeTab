@@ -2143,10 +2143,10 @@ $('#projectionSharedForm')?.addEventListener('submit', event => {
   const form = event.currentTarget;
   if (!form.reportValidity()) return;
   const next = normalizeProjection({
+    ...plan.projection,
     graduationAge: form.elements.graduationAge.value,
     targetAge: form.elements.targetAge.value,
     filingStatus: form.elements.filingStatus.value,
-    ...plan.projection,
     salaryGrowthRate: form.elements.salaryGrowthRate.value,
     inflationRate: form.elements.inflationRate.value
   });

@@ -220,7 +220,40 @@ function snapshot(doc) {
   doc = await open('compare', 'reopened');
   assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'reopen changed metrics or fingerprints');
   fits(doc, 390, true);
-  result.textContent = 'PASS: setup, school lookup isolation, phone comparison, loan cases, and saved-plan reopen';
+  doc = await open('colleges', 'edit-cost');
+  const costForm = doc.querySelector('#collegeCostForm');
+  function edit(field, value) {
+    const input = costForm.elements[field];
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  edit('roomBoard', '1000');
+  edit('grantsScholarships', '28000');
+  doc.querySelector('a[data-route="compare"]').click();
+  assert(doc.querySelector('[data-view="compare"].is-active') &&
+    value(doc, 'compareTotalCostA') === '$41,000' && value(doc, 'compareDebtA') === '$0' &&
+    value(doc, 'compareTotalCostB') === '$29,000', 'new housing and aid inputs did not reach Compare correctly');
+  const costEdited = snapshot(doc);
+  doc = await open('compare', 'reload-edited-cost');
+  assert(JSON.stringify(snapshot(doc)) === JSON.stringify(costEdited), 'edited cost comparison changed on reload');
+  assert(costEdited.fingerprints[0] !== expected.fingerprints[0] &&
+    costEdited.fingerprints[1] === expected.fingerprints[1], 'cost edit changed the wrong school model');
+
+  doc = await open('projection', 'edit-shared');
+  const sharedForm = doc.querySelector('#projectionSharedForm');
+  sharedForm.elements.graduationAge.value = '24';
+  sharedForm.elements.targetAge.value = '45';
+  sharedForm.elements.filingStatus.value = 'married_joint';
+  sharedForm.requestSubmit();
+  const assumptions = JSON.parse(localStorage.getItem(currentKey)).projection;
+  assert(assumptions.graduationAge === 24 && assumptions.targetAge === 45 &&
+    assumptions.filingStatus === 'married_joint', 'age and filing edits were silently ignored');
+  doc = await open('compare', 'reload-edited-assumptions');
+  assert(snapshot(doc).fingerprints.every((fingerprint, index) =>
+    fingerprint !== costEdited.fingerprints[index] && fingerprint !== 'Model inputs required'),
+    'new shared assumptions did not reach both ready models');
+  result.textContent = 'PASS: setup, school lookup isolation, edited costs and assumptions, phone comparison, and saved plans';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;
