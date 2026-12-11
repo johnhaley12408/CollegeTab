@@ -17,6 +17,8 @@ Then open `http://localhost:8080/`. Select **Build your plan** to complete setup
 
 With Python 3 and Chrome or Chromium installed, run `python tests/run-browser-smoke.py`. The runner uses a fresh browser profile and synthetic schools. It exercises setup, comparison at four widths, and reopening a saved plan. On a physical phone, also check that both Compare columns stay visible and that the saved comparison survives a refresh; desktop Chromium coverage is not a Safari test.
 
+The [10-minute tester walkthrough](QA_BETA.md) checks the real decision on a physical phone using fictional offers.
+
 ## Main files
 
 - `index.html` — public landing page
