@@ -1959,7 +1959,6 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
   lastCollegeSearchResults = results;
   lastCollegeSearchSource = payload.source;
   const cleanQuery = String(query || '').trim();
-  input.setAttribute('aria-expanded', String(results.length > 0));
 
   if (cleanQuery.length < 2) {
     shell.classList.remove('is-visible');
@@ -1996,7 +1995,7 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
     const inState = sourceValue(record, 'tuitionFeesInState');
     const outState = sourceValue(record, 'tuitionFeesOutOfState');
     const price = inState ?? outState;
-    return `<button class="college-search-result" type="button" role="option" data-search-result="${index}"${alreadyAdded ? ' disabled aria-disabled="true"' : ''}>
+    return `<button class="college-search-result" type="button" data-search-result="${index}"${alreadyAdded ? ' disabled aria-disabled="true"' : ''}>
       <span class="college-search-result__id fl-mono">UNITID ${escapeHtml(record.unitId)}</span>
       <span class="college-search-result__main"><strong>${escapeHtml(identity.name || 'Unnamed institution')}</strong><small>${escapeHtml(location)} · ${escapeHtml(identity.ownership || 'Ownership unavailable')}</small></span>
       <span class="college-search-result__cost"><b>${formatMoneyOrDash(price)}</b><small>${price == null ? 'tuition + fees unavailable' : 'reported tuition + fees'}</small></span>
@@ -2108,11 +2107,27 @@ $('#collegeSearchInput')?.addEventListener('keydown', event => {
   if (first) { event.preventDefault(); first.focus(); }
 });
 
+$('#collegeSearchResults')?.addEventListener('keydown', event => {
+  const button = event.target.closest('[data-search-result]');
+  if (!button || !['ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) return;
+  const enabled = $$('[data-search-result]:not(:disabled)', event.currentTarget);
+  const index = enabled.indexOf(button);
+  event.preventDefault();
+  if (event.key === 'Escape' || (event.key === 'ArrowUp' && index === 0)) {
+    $('#collegeSearchInput')?.focus();
+  } else if (index >= 0) {
+    enabled[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  }
+});
+
 $('#collegeSearchResults')?.addEventListener('click', event => {
   const button = event.target.closest('[data-search-result]');
   if (!button || button.disabled) return;
   const record = lastCollegeSearchResults[Number(button.dataset.searchResult)];
-  if (record) addCollegeRecord(record);
+  if (record) {
+    if (document.activeElement === button) $('#collegeSearchInput')?.focus();
+    addCollegeRecord(record);
+  }
 });
 
 $('#schoolList')?.addEventListener('click', event => {
@@ -2132,6 +2147,8 @@ $('#schoolList')?.addEventListener('keydown', event => {
   selectedSchoolId = row.dataset.selectSchool;
   renderSchoolList();
   renderCollegeCostWorkspace();
+  $$('[data-select-school]', event.currentTarget)
+    .find(item => item.dataset.selectSchool === selectedSchoolId)?.focus();
 });
 
 $('#costResidency')?.addEventListener('change', event => updateSelectedSchoolCost(school => { school.cost.residency = event.target.value === 'out_of_state' ? 'out_of_state' : 'in_state'; }));

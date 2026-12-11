@@ -168,7 +168,17 @@ function snapshot(doc) {
     fallbackPage.querySelector('#collegeSearchState').textContent.includes('IPEDS BACKUP'),
     'bundled Storrs search: state=' + fallbackPage.querySelector('#collegeSearchState').textContent +
     '; result=' + (fallbackResult?.textContent || fallbackPage.querySelector('#collegeSearchResults').textContent).trim().slice(0, 240));
+  const press = (control, key) => control.dispatchEvent(new KeyboardEvent('keydown', {
+    key, bubbles: true, cancelable: true
+  }));
+  fallbackSearch.focus();
+  press(fallbackSearch, 'ArrowDown');
+  assert(fallbackPage.activeElement.matches('[data-search-result]:not(:disabled)'), 'down arrow could not reach the school results');
+  press(fallbackPage.activeElement, 'Escape');
+  assert(fallbackPage.activeElement === fallbackSearch, 'escape did not return to school search');
+  fallbackResult.focus();
   fallbackResult.click();
+  assert(fallbackPage.activeElement === fallbackSearch, 'adding a school lost keyboard focus');
   assert(JSON.parse(localStorage.getItem(currentKey)).schools[0]?.unitId === '129020',
     'did not add the school during simulated rate limiting');
   assert(fallbackPage.querySelector('#annualCostOutput').textContent.trim() === '—',
@@ -216,6 +226,11 @@ function snapshot(doc) {
   assert(oakland && oakland.textContent.includes('Oakland, CA'), 'backup did not distinguish the Oakland campus');
   oakland.click();
   applyOffer({ tuition: 28000, mandatoryFees: 2000, roomBoard: 8000, grantsScholarships: 27000 });
+  const storrsCard = fallbackPage.querySelector('[data-select-school="ipeds-129020"]');
+  storrsCard.focus();
+  press(storrsCard, 'Enter');
+  assert(fallbackPage.activeElement.dataset.selectSchool === 'ipeds-129020' &&
+    fallbackPage.activeElement.getAttribute('aria-pressed') === 'true', 'keyboard selection lost focus after redraw');
   fallbackPage.querySelector('a[data-route="compare"]').click();
   const practice = snapshot(fallbackPage);
   assert(practice.schools.join(',') === 'ipeds-129020,ipeds-118888' &&
