@@ -2311,10 +2311,58 @@ $('#savingsSchoolSelect')?.addEventListener('change', event=>{ if(plan.schools.s
 $('#budgetForm')?.addEventListener('input', updateBudgetTotal);
 $('#applyStateBudgetPreset')?.addEventListener('click', ()=>{ const school=plan.schools.find(s=>s.id===projectionSchoolId); const preset=window.CollegeTabCostOfLiving2026?.monthlyPreset?.(school?.scenario?.workState); const form=$('#budgetForm'); if(!preset||!form)return; Object.entries(preset.categories).forEach(([k,v])=>{if(form.elements[k])form.elements[k].value=v;}); updateBudgetTotal(); showToast('State monthly preset restored. Review it, then save.'); });
 $('#applyInflationPreset')?.addEventListener('click', ()=>{ const preset=window.CollegeTabCostOfLiving2026?.inflationPreset?.(); const form=$('#budgetForm'); if(!preset||!form)return; Object.entries(preset.rates).forEach(([key,value])=>{const input=form.elements[`${key}InflationRate`];if(input)input.value=value;}); showToast('BLS sectional inflation preset restored. Review it, then save.'); });
-$('#budgetForm')?.addEventListener('submit', event=>{ event.preventDefault(); const form=event.currentTarget; if(!form.reportValidity())return; const school=plan.schools.find(s=>s.id===projectionSchoolId); if(!school){showToast('Choose a college path first.');return;} const budget=budgetValuesFromForm(form); const inflationRates=budgetInflationValuesFromForm(form); if(!Object.values(budget).every(Number.isFinite)){showToast('Complete every monthly budget category, including explicit $0 values.');return;} if(!Object.values(inflationRates).every(Number.isFinite)){showToast('Complete every sectional inflation rate, including explicit 0% values.');return;} school.scenario=normalizeScenario({...school.scenario,budget:{...budget,inflationRates,inflationSource:'custom-or-confirmed-bls-preset',source:'custom-or-confirmed-preset',sourceState:school.scenario.workState}}); persistPlan({archive:true}); showToast('Monthly budget + sectional inflation saved.'); setRoute('savings',{pushHash:true}); });
+$('#budgetForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const school = plan.schools.find(item => item.id === projectionSchoolId);
+  if (!school) { showToast('Choose a college path first.'); return; }
+  const budget = budgetValuesFromForm(form);
+  const inflationRates = budgetInflationValuesFromForm(form);
+  if (!Object.values(budget).every(Number.isFinite)) {
+    showToast('Complete every monthly budget category, including explicit $0 values.');
+    return;
+  }
+  if (!Object.values(inflationRates).every(Number.isFinite)) {
+    showToast('Complete every sectional inflation rate, including explicit 0% values.');
+    return;
+  }
+  school.scenario = normalizeScenario({ ...school.scenario, budget: {
+    ...budget, inflationRates, inflationSource: 'custom-or-confirmed-bls-preset',
+    source: 'custom-or-confirmed-preset', sourceState: school.scenario.workState
+  } });
+  if (!persistPlan({ archive: true })) {
+    showToast('Could not fully save your budget. Keep this tab open and try saving again.');
+    return;
+  }
+  showToast('Monthly budget + sectional inflation saved.');
+  setRoute('savings', { pushHash: true });
+});
 $('#savingsForm')?.addEventListener('input', event=>{ const slider=event.target.closest?.('input[type="range"][name^="contribution"]'); if(slider){const maximum=Number(slider.max)||0; slider.dataset.rate=String(maximum>0?Math.max(0,Math.min(100,(Number(slider.value)||0)/maximum*100)):0);} updateSavingsCapacityPreview(); });
 $('#savingsForm')?.addEventListener('change', event=>{ const form=event.currentTarget; if(event.target===form.elements.k401Available && !form.elements.k401Available.checked)form.elements.contribution401k.dataset.rate='0'; if(event.target===form.elements.hsaCoverage && form.elements.hsaCoverage.value==='none')form.elements.contributionHsa.dataset.rate='0'; updateSavingsCapacityPreview(); });
-$('#savingsForm')?.addEventListener('submit', event=>{ event.preventDefault(); const form=event.currentTarget; if(!form.reportValidity())return; const contributionRates=contributionRatesFromSliders(form); if(!form.elements.k401Available.checked && contributionRates.k401>0){showToast('Set the 401(k) slider to $0 or enable 401(k) access.');return;} if(form.elements.hsaCoverage.value==='none' && contributionRates.hsa>0){showToast('Set the HSA slider to $0 or choose HSA eligibility.');return;} plan.projection=projectionFromSavingsForm(form,contributionRates,true); const saved=persistPlan({archive:true}); const result=calculateScenarioForSchool(plan.schools.find(s=>s.id===projectionSchoolId)).result; showToast(result?.ready?(saved?`Scenario calculated · ${result.fingerprint}`:'Scenario calculated for this session.'):`Saved. Still needed: ${scenarioMissingCopy(result,3)}.`); renderProjection(); setRoute('compare',{pushHash:true}); });
+$('#savingsForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const contributionRates = contributionRatesFromSliders(form);
+  if (!form.elements.k401Available.checked && contributionRates.k401 > 0) {
+    showToast('Set the 401(k) slider to $0 or enable 401(k) access.');
+    return;
+  }
+  if (form.elements.hsaCoverage.value === 'none' && contributionRates.hsa > 0) {
+    showToast('Set the HSA slider to $0 or choose HSA eligibility.');
+    return;
+  }
+  plan.projection = projectionFromSavingsForm(form, contributionRates, true);
+  if (!persistPlan({ archive: true })) {
+    showToast('Could not fully save your savings settings. Keep this tab open and try saving again.');
+    return;
+  }
+  const result = calculateScenarioForSchool(plan.schools.find(item => item.id === projectionSchoolId)).result;
+  showToast(result?.ready ? `Scenario calculated · ${result.fingerprint}` : `Saved. Still needed: ${scenarioMissingCopy(result, 3)}.`);
+  renderProjection();
+  setRoute('compare', { pushHash: true });
+});
 // Local prototype plan management.
 $('#newPlanForm')?.addEventListener('submit', event => {
   event.preventDefault();

@@ -339,6 +339,41 @@ function snapshot(doc) {
   assert(snapshot(doc).fingerprints.every((fingerprint, index) =>
     fingerprint !== costEdited.fingerprints[index] && fingerprint !== 'Model inputs required'),
     'new shared assumptions did not reach both ready models');
+  doc = await open('budget', 'save-retry');
+  const budget = doc.querySelector('#budgetForm');
+  const planStore = frame.contentWindow.Storage.prototype;
+  const originalPlanWrite = planStore.setItem;
+  let blockWrites = true;
+  planStore.setItem = function(key, data) {
+    if (blockWrites && (key === currentKey || key === savedKey)) throw Error('simulated storage failure');
+    return originalPlanWrite.call(this, key, data);
+  };
+  try {
+    const unchanged = localStorage.getItem(currentKey);
+    budget.elements.food.value = '410';
+    budget.requestSubmit();
+    assert(frame.contentWindow.location.hash === '#budget' &&
+      budget.elements.food.value === '410' && value(doc, 'toast').includes('Could not fully save your budget') &&
+      localStorage.getItem(currentKey) === unchanged, 'failed budget save did not leave the edit available to retry');
+    blockWrites = false;
+    budget.requestSubmit();
+    const storedBudget = localStorage.getItem(currentKey);
+    assert(frame.contentWindow.location.hash === '#savings' && JSON.parse(storedBudget).schools[0].scenario.budget.food === 410,
+      'retry did not save the edited budget');
+    const savings = doc.querySelector('#savingsForm');
+    savings.elements.startingCash.value = '1200';
+    blockWrites = true;
+    savings.requestSubmit();
+    assert(frame.contentWindow.location.hash === '#savings' &&
+      savings.elements.startingCash.value === '1200' && value(doc, 'toast').includes('Could not fully save your savings') &&
+      localStorage.getItem(currentKey) === storedBudget, 'failed savings write did not leave the edit available to retry');
+    blockWrites = false;
+    savings.requestSubmit();
+    assert(frame.contentWindow.location.hash === '#compare' &&
+      JSON.parse(localStorage.getItem(currentKey)).projection.startingCash === 1200, 'retry did not save the edited savings');
+  } finally {
+    planStore.setItem = originalPlanWrite;
+  }
   doc.querySelector('[data-new-plan]').click();
   doc.querySelector('#newPlanNameInput').value = 'Disposable current plan';
   doc.querySelector('#newPlanForm').requestSubmit();
