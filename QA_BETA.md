@@ -10,9 +10,9 @@
 
 ## Give the tester this task
 
-> Make a plan called *Practice offers* for one year of college. Find Northeastern University (Boston, MA) and University of Connecticut (Storrs, CT). Use the fictional practice figures below, not the schools' prices. Then tell me which offer costs less after scholarships, how much is still unfunded at each school, and how you know. Don't enter career, loan, budget, or savings details.
+> Make a plan called *Practice offers* for one year of college. Find any two distinct universities by searching for their names. Use the first for Offer A and the second for Offer B. Use the fictional practice figures below, not the schools' prices. Then tell me which offer costs less after scholarships, how much is still unfunded at each school, and how you know. Don't enter career, loan, budget, or savings details.
 
-| Annual practice input | Northeastern | UConn |
+| Annual practice input | Offer A | Offer B |
 | --- | ---: | ---: |
 | Tuition override | $28,000 | $15,000 |
 | Required fees override | $2,000 | $3,000 |
@@ -28,7 +28,7 @@
 
 ## Moderator's check (keep this separate until the task ends)
 
-| Expected for one year | Northeastern | UConn |
+| Expected for one year | Offer A | Offer B |
 | --- | ---: | ---: |
 | Projected cost | $40,000 | $29,000 |
 | Cost after grants | $13,000 | $19,000 |
