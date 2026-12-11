@@ -669,10 +669,9 @@ function calculateSchoolModel(school) {
     .map(sourceAcademicStartYear)
     .filter(Number.isInteger);
   const sameKnownSourceYear = !hasCostOverride && sourceYears.length === 4 && new Set(sourceYears).size === 1;
-  const startYear = Number(plan.profile.startYear);
   const projectionBaseYear = sameKnownSourceYear ? sourceYears[0] : CURRENT_YEAR;
-  const projectionStartYear = Number.isInteger(startYear) ? startYear : projectionBaseYear;
-  const projectedCost = annualCost != null && growthRate != null && validYears
+  const projectionStartYear = plan.profile.startYear ? Number(plan.profile.startYear) : null;
+  const projectedCost = annualCost != null && growthRate != null && validYears && Number.isInteger(projectionStartYear)
     ? window.CollegeTabCostMath?.projectTotal({
         annualCost,
         annualGrowthRate: growthRate,
@@ -762,13 +761,16 @@ function renderSchoolList() {
   shell.innerHTML = `<div class="school-items">${plan.schools.map((school, index) => {
     const model = calculateSchoolModel(school);
     const location = school.location || [school.record?.identity?.city, school.record?.identity?.state].filter(Boolean).join(', ') || 'Location unavailable';
-    const dataReady = Boolean(Object.values(school.record?.costs || {}).some(item => item?.value != null) || school.record?.history?.length);
+    const hasFederalCosts = Boolean(Object.values(school.record?.costs || {}).some(item => item?.value != null) || school.record?.history?.length);
+    const costStatus = model.complete && model.hasCostOverride ? 'COSTS INCLUDE OVERRIDES'
+      : model.complete ? 'COST DATA'
+      : hasFederalCosts ? 'COST INPUTS NEEDED' : 'COST SOURCE NEEDED';
     return `
     <article class="school-item${school.id === selectedSchoolId ? ' is-selected' : ''}" data-school-id="${escapeHtml(school.id)}" data-select-school="${escapeHtml(school.id)}" tabindex="0" role="button" aria-pressed="${school.id === selectedSchoolId}">
       <span class="school-item__num">${String(index + 1).padStart(2, '0')}</span>
       <div><strong>${escapeHtml(school.name)}</strong><small class="school-item__location">${escapeHtml(location)}${school.unitId ? ` · UNITID ${escapeHtml(school.unitId)}` : ''}</small></div>
       <div class="school-item__cost"><b>${formatMoneyOrDash(model.annualCost)}</b><small>current annual</small></div>
-      <span class="school-item__status${dataReady ? ' is-ready' : ''}">${dataReady ? 'COST DATA' : 'COST SOURCE NEEDED'}</span>
+      <span class="school-item__status${model.complete ? ' is-ready' : ''}">${costStatus}</span>
       <button class="school-remove" type="button" aria-label="Remove ${escapeHtml(school.name)}" data-remove-school="${escapeHtml(school.id)}">×</button>
     </article>`;
   }).join('')}</div>`;
@@ -810,7 +812,8 @@ function renderCostOutputs(school = plan.schools.find(item => item.id === select
     ? `${school.cost.residency === 'out_of_state' ? 'Out-of-state' : 'In-state'} · ${school.cost.living === 'oncampus' ? 'on campus' : school.cost.living === 'offcampus' ? 'off campus' : 'with family'}${model.hasCostOverride ? ' · includes user override(s), treated as current-year values' : model.source.alignedAcademicYear ? ` · latest complete federal year ${model.source.alignedAcademicYear}` : ' · latest available federal values'}.`
     : 'One or more costs are missing. If federal figures are unavailable, enter the amounts from the school’s cost estimate.';
   $('#projectedCostOutput').textContent = formatMoneyOrDash(model.projectedCost);
-  if (!model.validYears) $('#projectedCostNote').textContent = 'Choose expected years of attendance.';
+  if (!Number.isInteger(model.projectionStartYear)) $('#projectedCostNote').textContent = 'Set the college start year in Setup.';
+  else if (!model.validYears) $('#projectedCostNote').textContent = 'Choose expected years of attendance.';
   else if (model.growthRate == null) $('#projectedCostNote').textContent = 'Enter a growth rate or load enough historical observations.';
   else $('#projectedCostNote').textContent = `${model.validYears} year${model.validYears === 1 ? '' : 's'} · ${(model.growthRate * 100).toFixed(1)}% annual growth${plan.profile.startYear ? ` · starts ${plan.profile.startYear}` : ''}${model.sourceYearAligned ? ` · baseline ${model.projectionBaseYear}-${String(model.projectionBaseYear + 1).slice(-2)}` : ' · mixed/latest source vintages treated as current baseline'}.`;
   $('#fundingOutput').textContent = formatMoneyOrDash(model.funding);
@@ -839,7 +842,10 @@ function renderCollegeCostWorkspace() {
   $('#costWorkspaceLocation').textContent = [identity.city, identity.state].filter(Boolean).join(', ') || school.location || 'Location unavailable';
   const dataStatus = $('#costDataStatus');
   const hasFederalCosts = Boolean(Object.values(record?.costs || {}).some(item => item?.value != null) || record?.history?.length);
-  if (hasFederalCosts) {
+  if (model.complete && model.hasCostOverride) {
+    dataStatus.textContent = 'COSTS INCLUDE OVERRIDES';
+    dataStatus.className = 'cost-data-status fl-status fl-status--good';
+  } else if (hasFederalCosts) {
     dataStatus.textContent = record?.historyError ? 'FEDERAL COSTS · HISTORY LIMITED' : 'FEDERAL COST DATA';
     dataStatus.className = `cost-data-status fl-status ${record?.historyError ? 'fl-status--warning' : 'fl-status--good'}`;
   } else {
@@ -849,7 +855,7 @@ function renderCollegeCostWorkspace() {
 
   $('#costResidency').value = school.cost.residency;
   $('#costLiving').value = school.cost.living;
-  $('#costYears').value = school.cost.years || plan.profile.yearsEnrolled || inferSchoolYears(record) || '1';
+  $('#costYears').value = school.cost.years || plan.profile.yearsEnrolled || inferSchoolYears(record);
 
   const inState = sourceValue(record, 'tuitionFeesInState');
   const outState = sourceValue(record, 'tuitionFeesOutOfState');

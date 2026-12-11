@@ -182,6 +182,9 @@ function snapshot(doc) {
     tuition: 17000, mandatoryFees: 1000, roomBoard: 10000, booksSupplies: 1000,
     transportation: 500, personalExpenses: 500, growthRate: 0, grantsScholarships: 12000
   })) enterBackupCost(field, amount);
+  assert(value(fallbackPage, 'costDataStatus').includes('OVERRIDES') &&
+    fallbackPage.querySelector('.school-item__status').textContent.includes('OVERRIDES'),
+    'complete manual costs still looked like missing source data');
   fallbackPage.querySelector('a[data-route="compare"]').click();
   assert(value(fallbackPage, 'compareTotalCostA') === '$120,000' &&
     value(fallbackPage, 'compareAfterGrantsA') === '$72,000' &&
@@ -245,6 +248,22 @@ function snapshot(doc) {
   const legacy = await openPage('auth.html?mode=signin');
   assert(!legacy.querySelector('form, input[type="password"], input[type="email"]'), 'legacy entry still collects credentials');
   assert(legacy.querySelector('a[href="app.html#saved"]'), 'legacy entry has no saved-plans link');
+
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, profile: { ...fixture.profile, startYear: '', yearsEnrolled: '' },
+    schools: [{ ...fixture.schools[0], cost: { ...fixture.schools[0].cost, years: '', growthRate: 3 } }],
+    compare: { aId: 'school-a', bId: '' }
+  }));
+  const noTimeline = await open('colleges', 'missing-timeline');
+  assert(noTimeline.querySelector('#costYears').value === '', 'unset duration looked like a one-year assumption');
+  noTimeline.querySelector('#costYears').value = '1';
+  noTimeline.querySelector('#costYears').dispatchEvent(new Event('change', { bubbles: true }));
+  assert(value(noTimeline, 'annualCostOutput') === '$40,000' &&
+    value(noTimeline, 'projectedCostOutput') === '—' &&
+    value(noTimeline, 'projectedCostNote').includes('start year'), 'missing start year fabricated a projected cost or hid the annual amount');
+  noTimeline.querySelector('a[data-route="compare"]').click();
+  assert(value(noTimeline, 'compareTotalCostA') === '—' && value(noTimeline, 'compareFundingGapA') === '—',
+    'Compare fabricated totals with a missing start year');
 
   localStorage.setItem(currentKey, JSON.stringify({
     ...fixture, schools: [fixture.schools[0]], compare: { aId: 'school-a', bId: '' }
