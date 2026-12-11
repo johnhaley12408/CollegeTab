@@ -131,12 +131,21 @@ function snapshot(doc) {
   assert(resumed.querySelector('#planNameInput').value === setupName &&
     resumed.querySelector('#startYearInput').value === startYear, 'setup inputs did not survive reload');
   // Exercise the actual adapter and bundled file with a simulated federal quota error.
+  const bundledResponse = await fetch('../data/ipeds-2025-identity.json');
+  assert(bundledResponse.ok, 'bundled directory not served: ' + bundledResponse.status);
+  const bundledJson = await bundledResponse.text();
   const fallbackPage = await open('colleges', 'fallback-search');
   const fallbackWindow = frame.contentWindow;
   const originalFetch = fallbackWindow.fetch.bind(fallbackWindow);
-  fallbackWindow.fetch = (url, options) => String(url).startsWith(fallbackWindow.CollegeTabData.API_BASE)
-    ? Promise.resolve(new fallbackWindow.Response('Test rate limit', { status: 429 }))
-    : originalFetch(url, options);
+  fallbackWindow.fetch = (url, options) => {
+    if (String(url).startsWith(fallbackWindow.CollegeTabData.API_BASE)) {
+      return Promise.resolve(new fallbackWindow.Response('Test rate limit', { status: 429 }));
+    }
+    if (url === 'data/ipeds-2025-identity.json') {
+      return Promise.resolve(new fallbackWindow.Response(bundledJson, { status: 200 }));
+    }
+    return originalFetch(url, options);
+  };
   const fallbackSearch = fallbackPage.querySelector('#collegeSearchInput');
   fallbackSearch.value = 'University of Connecticut';
   fallbackSearch.dispatchEvent(new Event('input', { bubbles: true }));
@@ -148,7 +157,8 @@ function snapshot(doc) {
   }
   assert(fallbackResult && fallbackResult.textContent.includes('tuition + fees unavailable') &&
     fallbackPage.querySelector('#collegeSearchState').textContent.includes('IPEDS BACKUP'),
-    'real bundled directory did not show Storrs with clearly missing tuition');
+    'bundled Storrs search: state=' + fallbackPage.querySelector('#collegeSearchState').textContent +
+    '; result=' + (fallbackResult?.textContent || fallbackPage.querySelector('#collegeSearchResults').textContent).trim().slice(0, 240));
   fallbackResult.click();
   assert(JSON.parse(localStorage.getItem(currentKey)).schools[0]?.unitId === '129020',
     'did not add the school during simulated rate limiting');
