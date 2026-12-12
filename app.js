@@ -1,12 +1,10 @@
 const CURRENT_PLAN_KEY = 'collegetab.currentPlan.v1';
 const SAVED_PLANS_KEY = 'collegetab.savedPlans.v1';
 const SETTINGS_KEY = 'collegetab.settings.v1';
-const SESSION_KEY = 'collegetab.prototypeSession';
 const LEGACY_KEYS = {
   current: 'futureledger.currentPlan.v1',
   saved: 'futureledger.savedPlans.v1',
-  settings: 'futureledger.settings.v1',
-  session: 'futureledger.prototypeSession'
+  settings: 'futureledger.settings.v1'
 };
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -28,8 +26,8 @@ const routeMeta = {
   savings: ['05 · Savings', 'Protect the emergency fund, then allocate the rest.'],
   compare: ['06 · Compare', 'Put completed paths next to each other.'],
   saved: ['Saved plans', 'Keep the versions worth comparing.'],
-  account: ['Account', 'Workspace preferences and defaults.'],
-  billing: ['Billing', 'Simple pricing, clear access.']
+  account: ['Preferences', 'Workspace preferences and defaults.'],
+  billing: ['Test access', 'Payments are not enabled in this build.']
 };
 
 const $ = (selector, scope = document) => scope.querySelector(selector);
@@ -44,9 +42,31 @@ function readStorage(key, fallback = null) {
   try { return safeParse(localStorage.getItem(key), fallback); } catch { return fallback; }
 }
 
+const PLAN_STORAGE_KEYS = [CURRENT_PLAN_KEY, SAVED_PLANS_KEY];
+const PLAN_CHANGED_ELSEWHERE = 'Another tab changed the saved plans. Saving is paused here. Note any unsaved edits, then refresh this tab.';
+let planStorageOutdated = false;
+
+function checkPlanStorage() {
+  if (planStorageOutdated) return false;
+  if (PLAN_STORAGE_KEYS.every(key => localStorage.getItem(key) === planStorageSnapshot.get(key))) return true;
+  planStorageOutdated = true;
+  const notice = $('#planStorageNotice');
+  if (notice) {
+    notice.hidden = false;
+    notice.textContent = PLAN_CHANGED_ELSEWHERE;
+  }
+  markSaveFailed();
+  return false;
+}
+
 function writeStorage(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    const sharedPlanKey = PLAN_STORAGE_KEYS.includes(key);
+    const serialized = JSON.stringify(value);
+    // Check both keys before every plan write, even if the storage event has not fired yet.
+    if (sharedPlanKey && !checkPlanStorage()) return false;
+    localStorage.setItem(key, serialized);
+    if (sharedPlanKey) planStorageSnapshot.set(key, serialized);
     return true;
   } catch {
     return false;
@@ -233,6 +253,7 @@ function normalizeSchool(school) {
       years: VALID_YEARS.has(yearsCandidate) ? yearsCandidate : '',
       growthRate: nullableRate(rawCost.growthRate),
       overrides: {
+        tuitionFeesTotal: nullableMoney(rawOverrides.tuitionFeesTotal, 350000),
         tuition: nullableMoney(rawOverrides.tuition),
         mandatoryFees: nullableMoney(rawOverrides.mandatoryFees, 100000),
         roomBoard: nullableMoney(rawOverrides.roomBoard, 150000),
@@ -334,19 +355,24 @@ function normalizePlan(input) {
 
 migrateLegacyStorage();
 
-const storedCurrent = readStorage(CURRENT_PLAN_KEY, null);
+const planStorageSnapshot = new Map(PLAN_STORAGE_KEYS.map(key => {
+  try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; }
+}));
+const storedCurrent = safeParse(planStorageSnapshot.get(CURRENT_PLAN_KEY), null);
 let plan = storedCurrent ? normalizePlan(storedCurrent) : freshPlan('Untitled plan', { applyDefaults: true });
-let savedPlans = readStorage(SAVED_PLANS_KEY, []);
+let savedPlans = safeParse(planStorageSnapshot.get(SAVED_PLANS_KEY), []);
 if (!Array.isArray(savedPlans)) savedPlans = [];
 savedPlans = savedPlans.filter(item => item && typeof item === 'object').map(normalizePlan).filter(hasMeaningfulPlanData);
 let onboardingStep = 1;
 let pendingDeletePlanId = '';
+let pendingSchoolRemoval = null;
 let toastTimer;
 let selectedSchoolId = plan.schools[0]?.id || '';
 let projectionSchoolId = plan.schools[0]?.id || '';
 let collegeSearchTimer;
 let collegeSearchToken = 0;
 let lastCollegeSearchResults = [];
+let lastCollegeSearchSource = 'none';
 let costPersistTimer;
 
 function hasMeaningfulPlanData(candidate) {
@@ -357,13 +383,13 @@ function hasMeaningfulPlanData(candidate) {
     || Boolean(item.career.careerName || item.career.startSalary !== '');
 }
 
-function ensureCompareSelection() {
-  const ids = plan.schools.map(school => school.id);
-  let aId = ids.includes(plan.compare?.aId) ? plan.compare.aId : (ids[0] || '');
-  let bId = ids.includes(plan.compare?.bId) && plan.compare.bId !== aId ? plan.compare.bId : '';
+function ensureCompareSelection(targetPlan = plan) {
+  const ids = targetPlan.schools.map(school => school.id);
+  let aId = ids.includes(targetPlan.compare?.aId) ? targetPlan.compare.aId : (ids[0] || '');
+  let bId = ids.includes(targetPlan.compare?.bId) && targetPlan.compare.bId !== aId ? targetPlan.compare.bId : '';
   if (!bId) bId = ids.find(id => id !== aId) || '';
   if (!aId && bId) aId = ids.find(id => id !== bId) || '';
-  plan.compare = { aId, bId };
+  targetPlan.compare = { aId, bId };
 }
 
 function markSaving() {
@@ -377,6 +403,7 @@ function markSaved() {
   const status = $('#saveStatus');
   if (!status) return;
   requestAnimationFrame(() => {
+    if (planStorageOutdated) return;
     status.classList.remove('is-saving', 'is-error');
     status.innerHTML = '<i></i>Saved locally';
   });
@@ -388,18 +415,38 @@ function markSaveFailed() {
   requestAnimationFrame(() => {
     status.classList.remove('is-saving');
     status.classList.add('is-error');
-    status.innerHTML = '<i></i>Local save unavailable';
+    status.innerHTML = planStorageOutdated ? '<i></i>Saving paused' : '<i></i>Local save unavailable';
   });
 }
 
 function archivePlan(planToArchive) {
-  if (!hasMeaningfulPlanData(planToArchive)) return true;
+  if (!hasMeaningfulPlanData(planToArchive) && !savedPlans.some(item => item.id === planToArchive.id)) return true;
   const snapshot = normalizePlan(JSON.parse(JSON.stringify(planToArchive)));
   const existingIndex = savedPlans.findIndex(item => item.id === snapshot.id);
-  if (existingIndex >= 0) savedPlans[existingIndex] = snapshot;
-  else savedPlans.unshift(snapshot);
-  savedPlans = savedPlans.slice(0, 20);
-  return writeStorage(SAVED_PLANS_KEY, savedPlans);
+  const nextSavedPlans = savedPlans.slice();
+  if (existingIndex >= 0) nextSavedPlans[existingIndex] = snapshot;
+  else nextSavedPlans.unshift(snapshot);
+  // Never discard another plan to make room for this save.
+  if (!writeStorage(SAVED_PLANS_KEY, nextSavedPlans)) return false;
+  savedPlans = nextSavedPlans;
+  return true;
+}
+
+function switchCurrentPlan(nextPlan) {
+  if (!archivePlan(plan)) {
+    markSaveFailed();
+    showToast('Could not archive your current plan. It is still open.');
+    return false;
+  }
+  if (!writeStorage(CURRENT_PLAN_KEY, nextPlan)) {
+    markSaveFailed();
+    showToast('Could not save the plan switch. Your current plan is still open.');
+    return false;
+  }
+  plan = nextPlan;
+  renderAll();
+  markSaved();
+  return true;
 }
 
 function persistPlan({ archive = false } = {}) {
@@ -407,7 +454,7 @@ function persistPlan({ archive = false } = {}) {
   ensureCompareSelection();
   plan.updatedAt = nowIso();
   const currentSaved = writeStorage(CURRENT_PLAN_KEY, plan);
-  const archiveSaved = archive ? archivePlan(plan) : true;
+  const archiveSaved = !archive || (currentSaved && archivePlan(plan));
   renderAll();
   const saved = currentSaved && archiveSaved;
   if (saved) markSaved();
@@ -418,26 +465,37 @@ function persistPlan({ archive = false } = {}) {
   return saved;
 }
 
+function showPlanWriteError(selector) {
+  const error = $(selector);
+  error.textContent = planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : error.dataset.defaultMessage;
+  error.hidden = false;
+}
+
 function showToast(message) {
   const toast = $('#toast');
   if (!toast) return;
-  toast.textContent = message;
+  toast.textContent = planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : message;
   toast.classList.add('is-visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2800);
 }
 
-function closeMobileRail() {
+function closeMobileRail({ restoreFocus = false } = {}) {
   const rail = $('#appRail');
+  const menu = $('#mobileMenuButton');
+  if (restoreFocus && rail?.classList.contains('is-open')) menu?.focus({ preventScroll: true });
   rail?.classList.remove('is-open');
-  $('#mobileMenuButton')?.setAttribute('aria-expanded', 'false');
+  menu?.setAttribute('aria-expanded', 'false');
   syncMobileRailAccessibility();
 }
 
-function setRoute(route, { pushHash = false } = {}) {
-  const validRoute = routeMeta[route] ? route : 'overview';
+function setRoute(route, { pushHash = false, focusHeading = true } = {}) {
+  const validRoute = Object.hasOwn(routeMeta, route) ? route : 'overview';
+  const routeChanged = $('.workspace-view.is-active')?.dataset.view !== validRoute;
+  let activeView;
   $$('.workspace-view').forEach(view => {
     const active = view.dataset.view === validRoute;
+    if (active) activeView = view;
     view.classList.toggle('is-active', active);
     view.setAttribute('aria-hidden', String(!active));
   });
@@ -454,7 +512,15 @@ function setRoute(route, { pushHash = false } = {}) {
   document.title = `CollegeTab — ${label}`;
 
   if (pushHash && location.hash !== `#${validRoute}`) history.pushState(null, '', `#${validRoute}`);
+  if (focusHeading && (routeChanged || pushHash)) {
+    const heading = document.getElementById(activeView?.getAttribute('aria-labelledby'));
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }
   closeMobileRail();
+  if (!routeChanged && !pushHash) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('reduce-motion');
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
 }
@@ -542,6 +608,16 @@ function sourceValue(record, key) {
 }
 
 
+function costHistoryBoundary(school) {
+  return window.CollegeTabData?.costHistoryBoundary?.(school?.unitId || school?.record?.unitId) || null;
+}
+
+function comparableCostHistory(school) {
+  const rows = school?.record?.history || [];
+  const boundary = costHistoryBoundary(school);
+  return boundary ? rows.filter(row => Number(row?.year) >= boundary.firstComparableYear) : rows;
+}
+
 function selectedCostSources(school) {
   const record = school?.record;
   const residency = school?.cost?.residency === 'out_of_state' ? 'out_of_state' : 'in_state';
@@ -550,7 +626,7 @@ function selectedCostSources(school) {
   const roomKey = living === 'oncampus' ? 'roomBoardOnCampus' : living === 'offcampus' ? 'roomBoardOffCampus' : null;
   const otherKey = living === 'oncampus' ? 'otherExpensesOnCampus' : living === 'offcampus' ? 'otherExpensesOffCampus' : 'otherExpensesWithFamily';
 
-  const completeHistory = (record?.history || [])
+  const completeHistory = comparableCostHistory(school)
     .slice()
     .sort((a, b) => Number(b.year) - Number(a.year))
     .find(entry => {
@@ -577,15 +653,22 @@ function selectedCostSources(school) {
     };
   }
 
+  const boundary = costHistoryBoundary(school);
+  const currentSource = key => {
+    const item = key ? record?.costs?.[key] : null;
+    if (!item || (boundary && (sourceAcademicStartYear(item.source) ?? 0) < boundary.firstComparableYear)) return null;
+    return item.source || null;
+  };
+  const currentValue = key => !boundary || currentSource(key) ? sourceValue(record, key) : null;
   return {
-    tuitionFees: sourceValue(record, tuitionKey),
-    roomBoard: roomKey ? sourceValue(record, roomKey) : null,
-    booksSupplies: sourceValue(record, 'booksSupplies'),
-    otherCombined: sourceValue(record, otherKey),
-    tuitionSource: record?.costs?.[tuitionKey]?.source || null,
-    roomSource: roomKey ? record?.costs?.[roomKey]?.source || null : null,
-    booksSource: record?.costs?.booksSupplies?.source || null,
-    otherSource: record?.costs?.[otherKey]?.source || null,
+    tuitionFees: currentValue(tuitionKey),
+    roomBoard: roomKey ? currentValue(roomKey) : null,
+    booksSupplies: currentValue('booksSupplies'),
+    otherCombined: currentValue(otherKey),
+    tuitionSource: currentSource(tuitionKey),
+    roomSource: currentSource(roomKey),
+    booksSource: currentSource('booksSupplies'),
+    otherSource: currentSource(otherKey),
     tuitionKey,
     roomKey,
     otherKey,
@@ -614,7 +697,7 @@ function historyAnnualCost(entry, school) {
 }
 
 function historicalGrowthForSchool(school) {
-  const observations = (school?.record?.history || [])
+  const observations = comparableCostHistory(school)
     .map(entry => ({ year: Number(entry.year), label: entry.label, value: historyAnnualCost(entry, school) }))
     .filter(item => Number.isInteger(item.year) && Number.isFinite(item.value) && item.value > 0)
     .sort((a, b) => a.year - b.year);
@@ -634,7 +717,7 @@ function calculateSchoolModel(school) {
   const overrides = school?.cost?.overrides || {};
   const splitTuition = overrides.tuition != null && overrides.mandatoryFees != null;
   const splitOther = overrides.transportation != null && overrides.personalExpenses != null;
-  const tuitionFees = splitTuition ? overrides.tuition + overrides.mandatoryFees : source.tuitionFees;
+  const tuitionFees = overrides.tuitionFeesTotal ?? (splitTuition ? overrides.tuition + overrides.mandatoryFees : source.tuitionFees);
   const roomBoard = overrides.roomBoard != null ? overrides.roomBoard : source.roomBoard;
   const booksSupplies = overrides.booksSupplies != null ? overrides.booksSupplies : source.booksSupplies;
   const otherExpenses = splitOther ? overrides.transportation + overrides.personalExpenses : source.otherCombined;
@@ -645,15 +728,14 @@ function calculateSchoolModel(school) {
   const growthRate = school?.cost?.growthRate != null ? school.cost.growthRate / 100 : history.rate;
   const years = Number(school?.cost?.years || plan.profile.yearsEnrolled || inferSchoolYears(school?.record) || 0);
   const validYears = Number.isInteger(years) && years >= 1 && years <= 8 ? years : 0;
-  const hasCostOverride = splitTuition || overrides.roomBoard != null || overrides.booksSupplies != null || splitOther;
+  const hasCostOverride = overrides.tuitionFeesTotal != null || splitTuition || overrides.roomBoard != null || overrides.booksSupplies != null || splitOther;
   const sourceYears = [source.tuitionSource, source.roomSource, source.booksSource, source.otherSource]
     .map(sourceAcademicStartYear)
     .filter(Number.isInteger);
   const sameKnownSourceYear = !hasCostOverride && sourceYears.length === 4 && new Set(sourceYears).size === 1;
-  const startYear = Number(plan.profile.startYear);
   const projectionBaseYear = sameKnownSourceYear ? sourceYears[0] : CURRENT_YEAR;
-  const projectionStartYear = Number.isInteger(startYear) ? startYear : projectionBaseYear;
-  const projectedCost = annualCost != null && growthRate != null && validYears
+  const projectionStartYear = plan.profile.startYear ? Number(plan.profile.startYear) : null;
+  const projectedCost = annualCost != null && growthRate != null && validYears && Number.isInteger(projectionStartYear)
     ? window.CollegeTabCostMath?.projectTotal({
         annualCost,
         annualGrowthRate: growthRate,
@@ -667,6 +749,12 @@ function calculateSchoolModel(school) {
   const fundingInputsComplete = grantsAnnual != null && familyAnnual != null;
   const funding = validYears && fundingInputsComplete
     ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual, attendanceYears: validYears }) ?? null
+    : null;
+  const grantFunding = validYears && grantsAnnual != null
+    ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual: 0, attendanceYears: validYears }) ?? null
+    : null;
+  const afterGrants = projectedCost != null && grantFunding != null
+    ? window.CollegeTabCostMath?.borrowingRequirement(projectedCost, grantFunding) ?? null
     : null;
   const borrowing = projectedCost != null && funding != null
     ? window.CollegeTabCostMath?.borrowingRequirement(projectedCost, funding) ?? null
@@ -686,6 +774,7 @@ function calculateSchoolModel(school) {
     projectionBaseYear,
     projectionStartYear,
     projectedCost,
+    afterGrants,
     funding,
     borrowing,
     grantsAnnual,
@@ -736,13 +825,16 @@ function renderSchoolList() {
   shell.innerHTML = `<div class="school-items">${plan.schools.map((school, index) => {
     const model = calculateSchoolModel(school);
     const location = school.location || [school.record?.identity?.city, school.record?.identity?.state].filter(Boolean).join(', ') || 'Location unavailable';
-    const dataReady = Boolean(Object.values(school.record?.costs || {}).some(item => item?.value != null) || school.record?.history?.length);
+    const hasFederalCosts = Boolean(Object.values(school.record?.costs || {}).some(item => item?.value != null) || school.record?.history?.length);
+    const costStatus = model.complete && model.hasCostOverride ? 'COSTS INCLUDE OVERRIDES'
+      : model.complete ? 'COST DATA'
+      : hasFederalCosts ? 'COST INPUTS NEEDED' : 'COST SOURCE NEEDED';
     return `
     <article class="school-item${school.id === selectedSchoolId ? ' is-selected' : ''}" data-school-id="${escapeHtml(school.id)}" data-select-school="${escapeHtml(school.id)}" tabindex="0" role="button" aria-pressed="${school.id === selectedSchoolId}">
       <span class="school-item__num">${String(index + 1).padStart(2, '0')}</span>
       <div><strong>${escapeHtml(school.name)}</strong><small class="school-item__location">${escapeHtml(location)}${school.unitId ? ` · UNITID ${escapeHtml(school.unitId)}` : ''}</small></div>
       <div class="school-item__cost"><b>${formatMoneyOrDash(model.annualCost)}</b><small>current annual</small></div>
-      <span class="school-item__status${dataReady ? ' is-ready' : ''}">${dataReady ? 'COST DATA' : 'COST SOURCE NEEDED'}</span>
+      <span class="school-item__status${model.complete ? ' is-ready' : ''}">${costStatus}</span>
       <button class="school-remove" type="button" aria-label="Remove ${escapeHtml(school.name)}" data-remove-school="${escapeHtml(school.id)}">×</button>
     </article>`;
   }).join('')}</div>`;
@@ -752,7 +844,10 @@ function setFormValue(id, value, placeholder = '') {
   const input = document.getElementById(id);
   if (!input) return;
   input.placeholder = placeholder;
-  if (document.activeElement !== input) input.value = value == null ? '' : String(value);
+  if (document.activeElement !== input) {
+    input.value = value == null ? '' : String(value);
+    input.removeAttribute('aria-invalid');
+  }
 }
 
 function renderSourceLedger(school, model) {
@@ -779,20 +874,31 @@ function renderSourceLedger(school, model) {
 function renderCostOutputs(school = plan.schools.find(item => item.id === selectedSchoolId)) {
   if (!school) return;
   const model = calculateSchoolModel(school);
+  $('#tuitionEntryStatus').textContent = school.cost.overrides.tuitionFeesTotal != null
+    ? `Using the combined override: ${formatMoneyOrDash(model.tuitionFees)}. Clear it to use the separate entries or federal figure.`
+    : model.splitTuition ? 'Using both separate overrides below.'
+      : model.source.tuitionFees != null ? 'Using the federal tuition and fees figure above.'
+        : 'No federal tuition figure is available. Enter the combined amount or fill in both separate fields.';
   $('#annualCostOutput').textContent = formatMoneyOrDash(model.annualCost);
   $('#annualCostNote').textContent = model.complete
     ? `${school.cost.residency === 'out_of_state' ? 'Out-of-state' : 'In-state'} · ${school.cost.living === 'oncampus' ? 'on campus' : school.cost.living === 'offcampus' ? 'off campus' : 'with family'}${model.hasCostOverride ? ' · includes user override(s), treated as current-year values' : model.source.alignedAcademicYear ? ` · latest complete federal year ${model.source.alignedAcademicYear}` : ' · latest available federal values'}.`
-    : 'One or more selected cost components need a source or override.';
+    : 'One or more costs are missing. If federal figures are unavailable, enter the amounts from the school’s cost estimate.';
   $('#projectedCostOutput').textContent = formatMoneyOrDash(model.projectedCost);
-  if (!model.validYears) $('#projectedCostNote').textContent = 'Choose expected years of attendance.';
+  if (!Number.isInteger(model.projectionStartYear)) $('#projectedCostNote').textContent = 'Set the college start year in Setup.';
+  else if (!model.validYears) $('#projectedCostNote').textContent = 'Choose expected years of attendance.';
   else if (model.growthRate == null) $('#projectedCostNote').textContent = 'Enter a growth rate or load enough historical observations.';
   else $('#projectedCostNote').textContent = `${model.validYears} year${model.validYears === 1 ? '' : 's'} · ${(model.growthRate * 100).toFixed(1)}% annual growth${plan.profile.startYear ? ` · starts ${plan.profile.startYear}` : ''}${model.sourceYearAligned ? ` · baseline ${model.projectionBaseYear}-${String(model.projectionBaseYear + 1).slice(-2)}` : ' · mixed/latest source vintages treated as current baseline'}.`;
   $('#fundingOutput').textContent = formatMoneyOrDash(model.funding);
   $('#fundingNote').textContent = model.fundingInputsComplete ? 'Annual gift aid + family contribution across the selected attendance period.' : 'Enter both values explicitly; use $0 when none is expected.';
   $('#borrowingOutput').textContent = formatMoneyOrDash(model.borrowing);
-  $('#borrowingNote').textContent = model.borrowing == null
-    ? 'Complete the cost projection first.'
-    : 'Projected cost minus explicitly entered grants/scholarships and family contribution; loan interest is not included.';
+  if (model.projectedCost == null) $('#borrowingNote').textContent = 'Complete the cost projection first.';
+  else if (!model.fundingInputsComplete) {
+    const missing = [
+      model.grantsAnnual == null && 'annual grants and scholarships',
+      model.familyAnnual == null && 'annual family contribution'
+    ].filter(Boolean).join(' and ');
+    $('#borrowingNote').textContent = `Enter ${missing}. Enter $0 if none.`;
+  } else $('#borrowingNote').textContent = 'Projected cost minus explicitly entered grants/scholarships and family contribution; loan interest is not included.';
   renderSourceLedger(school, model);
 }
 
@@ -813,7 +919,10 @@ function renderCollegeCostWorkspace() {
   $('#costWorkspaceLocation').textContent = [identity.city, identity.state].filter(Boolean).join(', ') || school.location || 'Location unavailable';
   const dataStatus = $('#costDataStatus');
   const hasFederalCosts = Boolean(Object.values(record?.costs || {}).some(item => item?.value != null) || record?.history?.length);
-  if (hasFederalCosts) {
+  if (model.complete && model.hasCostOverride) {
+    dataStatus.textContent = 'COSTS INCLUDE OVERRIDES';
+    dataStatus.className = 'cost-data-status fl-status fl-status--good';
+  } else if (hasFederalCosts) {
     dataStatus.textContent = record?.historyError ? 'FEDERAL COSTS · HISTORY LIMITED' : 'FEDERAL COST DATA';
     dataStatus.className = `cost-data-status fl-status ${record?.historyError ? 'fl-status--warning' : 'fl-status--good'}`;
   } else {
@@ -823,7 +932,7 @@ function renderCollegeCostWorkspace() {
 
   $('#costResidency').value = school.cost.residency;
   $('#costLiving').value = school.cost.living;
-  $('#costYears').value = school.cost.years || plan.profile.yearsEnrolled || inferSchoolYears(record) || '1';
+  $('#costYears').value = school.cost.years || plan.profile.yearsEnrolled || inferSchoolYears(record);
 
   const inState = sourceValue(record, 'tuitionFeesInState');
   const outState = sourceValue(record, 'tuitionFeesOutOfState');
@@ -838,7 +947,8 @@ function renderCollegeCostWorkspace() {
   $('#otherCombinedSource').textContent = sourceText(model.source.otherSource);
 
   const overrides = school.cost.overrides;
-  setFormValue('costTuition', overrides.tuition, 'Leave blank to use federal combined total');
+  setFormValue('costTuitionFeesTotal', overrides.tuitionFeesTotal, 'Leave blank if not using a combined amount');
+  setFormValue('costTuition', overrides.tuition, 'Leave blank if using a combined amount');
   setFormValue('costMandatoryFees', overrides.mandatoryFees, 'Leave blank unless verified');
   setFormValue('costRoomBoard', overrides.roomBoard ?? model.source.roomBoard, model.source.roomBoard == null ? 'No federal value — enter override' : '');
   setFormValue('costBooks', overrides.booksSupplies ?? model.source.booksSupplies, model.source.booksSupplies == null ? 'No federal value — enter override' : '');
@@ -854,10 +964,20 @@ function renderCollegeCostWorkspace() {
   $('[data-reset-cost="booksSupplies"]').disabled = model.source.booksSupplies == null;
 
   $('#historicalGrowthDisplay').textContent = model.history.rate != null ? `${(model.history.rate * 100).toFixed(1)}% / YR` : '—';
-  if (model.history.rate != null) $('#historicalGrowthPeriod').textContent = `${model.history.period} CAGR · ${model.history.observations.length} usable annual observations.`;
-  else if (record?.historyError) $('#historicalGrowthPeriod').textContent = 'Historical federal data could not be loaded. Enter a projection growth-rate override to continue.';
-  else if (record?.history?.length) $('#historicalGrowthPeriod').textContent = 'Not enough complete annual observations for the selected residency/living arrangement.';
-  else $('#historicalGrowthPeriod').textContent = 'Loading annual IPEDS history…';
+  const boundary = costHistoryBoundary(school);
+  const growthPeriod = $('#historicalGrowthPeriod');
+  if (model.history.rate != null) {
+    growthPeriod.textContent = `${model.history.period} CAGR · ${model.history.observations.length} usable annual observations.`;
+    if (boundary) growthPeriod.textContent += ' Predecessor institution prices are excluded.';
+  } else if (school.cost.living === 'withfamily') {
+    growthPeriod.textContent = 'Federal history does not include comparable housing costs for living with family. Enter a growth-rate override to continue.';
+  } else if (record?.historyError) {
+    growthPeriod.textContent = 'Historical federal data could not be loaded. Enter a projection growth-rate override to continue.';
+  } else if (boundary || record?.history?.length) {
+    growthPeriod.textContent = 'Not enough comparable cost history. Enter a projection growth-rate override to continue.';
+  } else {
+    growthPeriod.textContent = 'No comparable history is available yet. You can enter a growth-rate override.';
+  }
 
   renderCostOutputs(school);
 }
@@ -902,7 +1022,9 @@ function effectiveLoanRows(school, model) {
     directApr: row.directApr * 100,
     parentPlusApr: row.parentPlusApr * 100,
     directFeeRate: row.directFeeRate * 100,
-    parentPlusFeeRate: row.parentPlusFeeRate * 100
+    parentPlusFeeRate: row.parentPlusFeeRate * 100,
+    privateApr: row.privateApr == null ? null : row.privateApr * 100,
+    privateFeeRate: row.privateFeeRate == null ? null : row.privateFeeRate * 100
   })) : [];
 }
 
@@ -1080,12 +1202,12 @@ function formatAge(value) {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-function renderScenarioReadiness(node, school, bundle, side) {
+function renderScenarioReadiness(node, school, bundle, side, firstModelReady = false) {
   if (!node) return;
   if (!school) {
     node.className = 'scenario-readiness scenario-readiness--empty';
     node.innerHTML = side === 'b'
-      ? '<span class="fl-mono">SECOND MODEL OPTIONAL</span><strong>ADD ANOTHER COLLEGE TO COMPARE.</strong><small>Your completed plan is ready. Add a second path only when you want a side-by-side comparison.</small>'
+      ? '<span class="fl-mono">SECOND MODEL OPTIONAL</span><strong>ADD ANOTHER COLLEGE TO COMPARE.</strong><small>' + (firstModelReady ? 'Your first plan is ready. Add a second school only if you want to compare.' : 'Complete your first school’s plan before comparing it with another.') + '</small>'
       : '<span class="fl-mono">MODEL INCOMPLETE</span><strong>ADD A COLLEGE.</strong><small>Choose a college path before building this scenario.</small>';
     return;
   }
@@ -1130,10 +1252,24 @@ function renderCompare() {
   if (headA) headA.innerHTML = `<b>${a ? escapeHtml(a.name) : 'School A'}</b><small>${resultA?.ready ? escapeHtml(resultA.fingerprint) : a ? 'Model inputs required' : 'Add a college'}</small>`;
   if (headB) headB.innerHTML = `<b>${b ? escapeHtml(b.name) : 'School B'}</b><small>${resultB?.ready ? escapeHtml(resultB.fingerprint) : b ? 'Model inputs required' : 'Add another college'}</small>`;
   renderScenarioReadiness($('#compareReadinessA'), a, bundleA, 'a');
-  renderScenarioReadiness($('#compareReadinessB'), b, bundleB, 'b');
+  renderScenarioReadiness($('#compareReadinessB'), b, bundleB, 'b', resultA?.ready === true);
+
+  const compareYears = [];
+  for (const [side, school, bundle] of [['A', a, bundleA], ['B', b, bundleB]]) {
+    const costs = bundle.model || (school ? calculateSchoolModel(school) : null);
+    const years = costs?.validYears || null;
+    compareYears.push(years);
+    setMetric(`compareYears${side}`, years, value => value ? `${value} year${value === 1 ? '' : 's'}` : '—');
+    setMetric(`compareTotalCost${side}`, costs?.projectedCost);
+    setMetric(`compareAfterGrants${side}`, costs?.afterGrants);
+    setMetric(`compareFundingGap${side}`, costs?.borrowing);
+  }
+  const durationNote = $('#compareDurationNote');
+  const differentDurations = compareYears.every(Boolean) && compareYears[0] !== compareYears[1];
+  if (durationNote) durationNote.hidden = !differentDurations;
+  $('#compareMetrics')?.setAttribute('aria-describedby', differentDurations ? 'compareCostNote compareDurationNote' : 'compareCostNote');
 
   const map = [
-    ['compareTotalCost', r => r.college.totalCost, formatMoneyOrDash],
     ['compareDebt', r => r.college.graduationDebt, formatMoneyOrDash],
     ['compareFederalDebt', r => r.loan.student.federalDebtAtGraduation, formatMoneyOrDash],
     ['comparePrivateDebt', r => r.loan.student.privateDebtAtGraduation, formatMoneyOrDash],
@@ -1166,7 +1302,7 @@ function renderCompare() {
       verdict.innerHTML = `<span class="fl-mono">PLAN READY</span><strong>${escapeHtml(readySchool.name)} IS COMPLETE.</strong><small>Add or finish a second college model to unlock the long-range side-by-side difference. Your completed model does not need more input.</small>`;
     } else {
       verdict.className = 'scenario-verdict';
-      verdict.innerHTML = '<span class="fl-mono">SCENARIO SIGNAL</span><strong>COMPLETE ONE MODEL TO REVIEW YOUR PLAN.</strong><small>After the first model is ready, you can optionally add a second path for a side-by-side comparison.</small>';
+      verdict.innerHTML = '<span class="fl-mono">SCENARIO SIGNAL</span><strong>COMPARE COSTS AS YOU GO.</strong><small>Costs and funding gaps appear as you enter them. Complete a scenario to see loan repayment and long-term estimates. A second school is optional.</small>';
     }
   }
 }
@@ -1684,21 +1820,35 @@ function setOnboardingStep(step) {
 
 function validateOnboardingStep(step) {
   const form = $('#onboardingForm');
+  function showError(field, message) {
+    setOnboardingStep(step);
+    field.focus();
+    showToast(message);
+    return false;
+  }
   if (step === 1) {
-    const role = form.querySelector('input[name="role"]:checked');
-    if (!role) { showToast('Choose who the plan is for before continuing.'); return false; }
+    if (!form.querySelector('input[name="role"]:checked')) {
+      return showError(form.querySelector('input[name="role"]'), 'Choose who the plan is for before continuing.');
+    }
   }
   if (step === 2) {
     const year = Number(form.elements.startYear.value);
     const years = String(form.elements.yearsEnrolled.value || '');
     if (!Number.isInteger(year) || year < START_YEAR_MIN || year > START_YEAR_MAX) {
-      showToast(`Enter a college start year from ${START_YEAR_MIN} through ${START_YEAR_MAX}.`);
-      form.elements.startYear.focus();
-      return false;
+      return showError(form.elements.startYear, `Enter a college start year from ${START_YEAR_MIN} through ${START_YEAR_MAX}.`);
     }
-    if (!VALID_YEARS.has(years)) { showToast('Choose the expected number of years enrolled.'); return false; }
+    if (!VALID_YEARS.has(years)) {
+      return showError(form.elements.yearsEnrolled, 'Choose the expected number of years enrolled.');
+    }
   }
   return true;
+}
+
+function navigateOnboardingStep(step) {
+  for (let earlier = 1; earlier < step; earlier++) {
+    if (!validateOnboardingStep(earlier)) return;
+  }
+  setOnboardingStep(step);
 }
 
 function saveOnboarding() {
@@ -1800,12 +1950,7 @@ document.addEventListener('click', event => {
 
   const removeSchool = event.target.closest('[data-remove-school]');
   if (removeSchool) {
-    const id = removeSchool.dataset.removeSchool;
-    const school = plan.schools.find(item => item.id === id);
-    plan.schools = plan.schools.filter(item => item.id !== id);
-    ensureCompareSelection();
-    persistPlan({ archive: true });
-    showToast(`${school?.name || 'College'} removed from this plan.`);
+    askToRemoveSchool(removeSchool.dataset.removeSchool);
     return;
   }
 
@@ -1813,12 +1958,8 @@ document.addEventListener('click', event => {
   if (loadButton) {
     const target = savedPlans.find(item => item.id === loadButton.dataset.loadPlan);
     if (!target) return;
-    archivePlan(plan);
-    plan = normalizePlan(target);
-    const saved = writeStorage(CURRENT_PLAN_KEY, plan);
-    renderAll();
-    if (saved) markSaved(); else markSaveFailed();
-    showToast(saved ? 'Local plan loaded.' : 'Plan loaded for this session; local storage is unavailable.');
+    if (!switchCurrentPlan(normalizePlan(target))) return;
+    showToast('Local plan loaded.');
     setRoute('overview', { pushHash: true });
     return;
   }
@@ -1828,6 +1969,7 @@ document.addEventListener('click', event => {
     const target = savedPlans.find(item => item.id === deleteButton.dataset.deletePlan && item.id !== plan.id);
     if (!target) return;
     pendingDeletePlanId = target.id;
+    $('#deletePlanError').hidden = true;
     $('#deletePlanCopy').textContent = `“${target.name}” will be removed from saved plans in this browser. This cannot be undone in the prototype.`;
     openDialog('deletePlanDialog');
     return;
@@ -1845,23 +1987,35 @@ document.addEventListener('click', event => {
   }
 });
 
+window.addEventListener('storage', event => {
+  if (event.key !== null && !PLAN_STORAGE_KEYS.includes(event.key)) return;
+  try {
+    if (event.storageArea === localStorage) checkPlanStorage();
+  } catch { /* An unavailable browser store is handled by the existing save errors. */ }
+});
 window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || 'overview'));
 window.addEventListener('popstate', () => setRoute(location.hash.slice(1) || 'overview'));
 
 $('#planNameButton')?.addEventListener('click', () => setRoute('saved', { pushHash: true }));
 $('#mobileMenuButton')?.addEventListener('click', () => {
   const rail = $('#appRail');
-  const open = !rail.classList.contains('is-open');
-  rail.classList.toggle('is-open', open);
-  $('#mobileMenuButton').setAttribute('aria-expanded', String(open));
+  if (rail.classList.contains('is-open')) {
+    closeMobileRail({ restoreFocus: true });
+    return;
+  }
+  rail.classList.add('is-open');
+  $('#mobileMenuButton').setAttribute('aria-expanded', 'true');
   syncMobileRailAccessibility();
+  (rail.querySelector('a[aria-current="page"]') || rail.querySelector('a[data-route]'))?.focus({ preventScroll: true });
 });
 
 // Onboarding.
-$$('[data-onboarding-step]').forEach(button => button.addEventListener('click', () => setOnboardingStep(button.dataset.onboardingStep)));
+$$('[data-onboarding-step]').forEach(button => {
+  button.addEventListener('click', () => navigateOnboardingStep(Number(button.dataset.onboardingStep)));
+});
 $('#onboardingBack')?.addEventListener('click', () => setOnboardingStep(onboardingStep - 1));
 $('#onboardingNext')?.addEventListener('click', () => {
-  if (validateOnboardingStep(onboardingStep)) setOnboardingStep(onboardingStep + 1);
+  navigateOnboardingStep(onboardingStep + 1);
 });
 $('#onboardingForm')?.addEventListener('submit', event => {
   event.preventDefault();
@@ -1877,8 +2031,8 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
   if (!shell || !input || !state) return;
   const results = Array.isArray(payload.results) ? payload.results : [];
   lastCollegeSearchResults = results;
+  lastCollegeSearchSource = payload.source;
   const cleanQuery = String(query || '').trim();
-  input.setAttribute('aria-expanded', String(results.length > 0));
 
   if (cleanQuery.length < 2) {
     shell.classList.remove('is-visible');
@@ -1892,18 +2046,21 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
     state.textContent = 'SEARCHING';
     return;
   }
-  if (payload.error && !results.length) {
+  if (payload.error && !results.length && payload.source !== 'bundled IPEDS directory') {
     shell.innerHTML = `<div class="college-search-message college-search-message--error"><strong>FEDERAL SEARCH UNAVAILABLE.</strong><span>${escapeHtml(payload.error?.message || String(payload.error))}</span><small>CollegeTab will not invent a college record. Check the connection or configure a production College Scorecard API key.</small></div>`;
     state.textContent = 'UNAVAILABLE';
     return;
   }
   if (!results.length) {
-    shell.innerHTML = '<div class="college-search-message">No matching undergraduate institutions found.</div>';
+    const bundledOnly = payload.source === 'bundled IPEDS directory';
+    shell.innerHTML = bundledOnly
+      ? '<div class="college-search-message">No match in the backup directory. Try the full school name or city. Live search is unavailable.</div>'
+      : '<div class="college-search-message">No matching undergraduate institutions found.</div>';
     state.textContent = '0 RESULTS';
     return;
   }
 
-  const sourceLabel = payload.source === 'local cache' ? 'LOCAL CACHE' : payload.source === 'IPEDS canonical directory' ? 'IPEDS DIRECTORY' : 'FEDERAL DATA';
+  const sourceLabel = payload.source === 'local cache' ? 'LOCAL CACHE' : payload.source === 'IPEDS canonical directory' ? 'IPEDS DIRECTORY' : payload.source === 'bundled IPEDS directory' ? 'IPEDS BACKUP · LIVE SEARCH UNAVAILABLE' : 'FEDERAL DATA';
   state.textContent = `${results.length} SHOWN · ${sourceLabel}`;
   shell.innerHTML = results.map((record, index) => {
     const identity = record.identity || {};
@@ -1912,7 +2069,7 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
     const inState = sourceValue(record, 'tuitionFeesInState');
     const outState = sourceValue(record, 'tuitionFeesOutOfState');
     const price = inState ?? outState;
-    return `<button class="college-search-result" type="button" role="option" data-search-result="${index}"${alreadyAdded ? ' disabled aria-disabled="true"' : ''}>
+    return `<button class="college-search-result" type="button" data-search-result="${index}"${alreadyAdded ? ' disabled aria-disabled="true"' : ''}>
       <span class="college-search-result__id fl-mono">UNITID ${escapeHtml(record.unitId)}</span>
       <span class="college-search-result__main"><strong>${escapeHtml(identity.name || 'Unnamed institution')}</strong><small>${escapeHtml(location)} · ${escapeHtml(identity.ownership || 'Ownership unavailable')}</small></span>
       <span class="college-search-result__cost"><b>${formatMoneyOrDash(price)}</b><small>${price == null ? 'tuition + fees unavailable' : 'reported tuition + fees'}</small></span>
@@ -1968,9 +2125,10 @@ async function addCollegeRecord(record) {
   selectedSchoolId = school.id;
   ensureCompareSelection();
   persistPlan({ archive: true });
-  renderCollegeSearchResults({ results: lastCollegeSearchResults, source: 'College Scorecard API' }, $('#collegeSearchInput')?.value || '');
+  renderCollegeSearchResults({ results: lastCollegeSearchResults, source: lastCollegeSearchSource }, $('#collegeSearchInput')?.value || '');
   showToast(`${school.name} added. Loading historical cost observations…`);
 
+  // A changed plan or re-added institution may reuse this ID but not this object.
   let baseRecord = school.record;
   const hasCurrentCosts = Object.values(baseRecord?.costs || {}).some(item => item?.value != null);
   if (!hasCurrentCosts && window.CollegeTabData?.fetchInstitutionByUnitId) {
@@ -1978,7 +2136,7 @@ async function addCollegeRecord(record) {
       const federalRecord = await window.CollegeTabData.fetchInstitutionByUnitId(school.unitId);
       if (federalRecord) {
         baseRecord = federalRecord;
-        const current = plan.schools.find(item => item.id === school.id);
+        const current = plan.schools.includes(school) ? school : null;
         if (!current) return;
         current.record = federalRecord;
         current.location = [federalRecord.identity?.city, federalRecord.identity?.state].filter(Boolean).join(', ') || current.location;
@@ -1990,7 +2148,7 @@ async function addCollegeRecord(record) {
 
   if (window.CollegeTabData?.fetchInstitutionHistory) {
     const enriched = await window.CollegeTabData.fetchInstitutionHistory(baseRecord);
-    const current = plan.schools.find(item => item.id === school.id);
+    const current = plan.schools.includes(school) ? school : null;
     if (!current) return;
     current.record = enriched;
     persistPlan({ archive: true });
@@ -2023,11 +2181,27 @@ $('#collegeSearchInput')?.addEventListener('keydown', event => {
   if (first) { event.preventDefault(); first.focus(); }
 });
 
+$('#collegeSearchResults')?.addEventListener('keydown', event => {
+  const button = event.target.closest('[data-search-result]');
+  if (!button || !['ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) return;
+  const enabled = $$('[data-search-result]:not(:disabled)', event.currentTarget);
+  const index = enabled.indexOf(button);
+  event.preventDefault();
+  if (event.key === 'Escape' || (event.key === 'ArrowUp' && index === 0)) {
+    $('#collegeSearchInput')?.focus();
+  } else if (index >= 0) {
+    enabled[index + (event.key === 'ArrowDown' ? 1 : -1)]?.focus();
+  }
+});
+
 $('#collegeSearchResults')?.addEventListener('click', event => {
   const button = event.target.closest('[data-search-result]');
   if (!button || button.disabled) return;
   const record = lastCollegeSearchResults[Number(button.dataset.searchResult)];
-  if (record) addCollegeRecord(record);
+  if (record) {
+    if (document.activeElement === button) $('#collegeSearchInput')?.focus();
+    addCollegeRecord(record);
+  }
 });
 
 $('#schoolList')?.addEventListener('click', event => {
@@ -2047,19 +2221,37 @@ $('#schoolList')?.addEventListener('keydown', event => {
   selectedSchoolId = row.dataset.selectSchool;
   renderSchoolList();
   renderCollegeCostWorkspace();
+  $$('[data-select-school]', event.currentTarget)
+    .find(item => item.dataset.selectSchool === selectedSchoolId)?.focus();
 });
 
 $('#costResidency')?.addEventListener('change', event => updateSelectedSchoolCost(school => { school.cost.residency = event.target.value === 'out_of_state' ? 'out_of_state' : 'in_state'; }));
 $('#costLiving')?.addEventListener('change', event => updateSelectedSchoolCost(school => { school.cost.living = ['oncampus', 'offcampus', 'withfamily'].includes(event.target.value) ? event.target.value : 'oncampus'; }));
 $('#costYears')?.addEventListener('change', event => updateSelectedSchoolCost(school => { school.cost.years = VALID_YEARS.has(event.target.value) ? event.target.value : ''; }));
 
+function validCollegeCostEdit(input, { announce = false } = {}) {
+  if (input.type !== 'number' || !input.name) return false;
+  if (input.validity.valid) {
+    input.removeAttribute('aria-invalid');
+    return true;
+  }
+  const firstInvalidEdit = input.getAttribute('aria-invalid') !== 'true';
+  input.setAttribute('aria-invalid', 'true');
+  if (announce || firstInvalidEdit) {
+    const label = input.getAttribute('aria-label') || input.closest('label')?.querySelector('.fl-label')?.textContent || 'College cost';
+    showToast(`${label}: ${input.validationMessage} The estimate still uses the last valid entry.`);
+  }
+  return false;
+}
+
 $('#collegeCostForm')?.addEventListener('input', event => {
+  if (!validCollegeCostEdit(event.target)) return;
   const school = plan.schools.find(item => item.id === selectedSchoolId);
   if (!school || !event.target.name) return;
   const name = event.target.name;
   if (name === 'growthRate') school.cost.growthRate = nullableRate(event.target.value);
   else if (Object.hasOwn(school.cost.overrides, name)) {
-    const caps = { mandatoryFees: 100000, roomBoard: 150000, booksSupplies: 50000, transportation: 75000, personalExpenses: 75000 };
+    const caps = { tuitionFeesTotal: 350000, mandatoryFees: 100000, roomBoard: 150000, booksSupplies: 50000, transportation: 75000, personalExpenses: 75000 };
     school.cost.overrides[name] = nullableMoney(event.target.value, caps[name] || 250000);
   }
   renderCostOutputs(school);
@@ -2067,13 +2259,14 @@ $('#collegeCostForm')?.addEventListener('input', event => {
   costPersistTimer = setTimeout(() => {
     plan.updatedAt = nowIso();
     const currentSaved = writeStorage(CURRENT_PLAN_KEY, plan);
-    const archiveSaved = archivePlan(plan);
+    const archiveSaved = currentSaved && archivePlan(plan);
     if (currentSaved && archiveSaved) markSaved(); else markSaveFailed();
     renderSchoolList();
   }, 450);
 });
 
-$('#collegeCostForm')?.addEventListener('change', () => {
+$('#collegeCostForm')?.addEventListener('change', event => {
+  if (!validCollegeCostEdit(event.target, { announce: true })) return;
   clearTimeout(costPersistTimer);
   persistPlan({ archive: true });
 });
@@ -2085,14 +2278,35 @@ $('#collegeCostForm')?.addEventListener('click', event => {
   updateSelectedSchoolCost(school => { if (Object.hasOwn(school.cost.overrides, key)) school.cost.overrides[key] = null; });
 });
 
-$('#removeSelectedCollege')?.addEventListener('click', () => {
-  const school = plan.schools.find(item => item.id === selectedSchoolId);
+function askToRemoveSchool(id) {
+  const school = plan.schools.find(item => item.id === id);
   if (!school) return;
-  plan.schools = plan.schools.filter(item => item.id !== selectedSchoolId);
-  selectedSchoolId = plan.schools[0]?.id || '';
-  ensureCompareSelection();
-  persistPlan({ archive: true });
-  showToast(`${school.name} removed from this plan.`);
+  pendingSchoolRemoval = { plan, school };
+  $('#removeCollegeCopy').textContent = `This removes ${school.name} and its cost, aid, and loan inputs from this plan. Other schools stay in the plan.`;
+  $('#removeCollegeError').hidden = true;
+  openDialog('removeCollegeDialog');
+}
+
+$('#removeSelectedCollege')?.addEventListener('click', () => askToRemoveSchool(selectedSchoolId));
+$('#confirmRemoveCollege')?.addEventListener('click', () => {
+  const pending = pendingSchoolRemoval;
+  if (!$('#removeCollegeDialog')?.open || pending?.plan !== plan || !plan.schools.includes(pending.school)) return;
+  const nextPlan = { ...plan, schools: plan.schools.filter(item => item !== pending.school), updatedAt: nowIso() };
+  ensureCompareSelection(nextPlan);
+  if (!writeStorage(CURRENT_PLAN_KEY, nextPlan)) {
+    showPlanWriteError('#removeCollegeError');
+    return;
+  }
+  plan = nextPlan;
+  const archived = archivePlan(plan);
+  pendingSchoolRemoval = null;
+  closeDialog('removeCollegeDialog');
+  renderAll();
+  $('#collegeSearchInput')?.focus();
+  if (archived) markSaved();
+  else markSaveFailed();
+  showToast(archived ? `${pending.school.name} removed from this plan.`
+    : 'School removed from the current plan, but the browser could not update the archived copy.');
 });
 
 $('#compareSelectA')?.addEventListener('change', event => setCompareSide('a', event.target.value));
@@ -2110,10 +2324,10 @@ $('#projectionSharedForm')?.addEventListener('submit', event => {
   const form = event.currentTarget;
   if (!form.reportValidity()) return;
   const next = normalizeProjection({
+    ...plan.projection,
     graduationAge: form.elements.graduationAge.value,
     targetAge: form.elements.targetAge.value,
     filingStatus: form.elements.filingStatus.value,
-    ...plan.projection,
     salaryGrowthRate: form.elements.salaryGrowthRate.value,
     inflationRate: form.elements.inflationRate.value
   });
@@ -2253,35 +2467,82 @@ $('#savingsSchoolSelect')?.addEventListener('change', event=>{ if(plan.schools.s
 $('#budgetForm')?.addEventListener('input', updateBudgetTotal);
 $('#applyStateBudgetPreset')?.addEventListener('click', ()=>{ const school=plan.schools.find(s=>s.id===projectionSchoolId); const preset=window.CollegeTabCostOfLiving2026?.monthlyPreset?.(school?.scenario?.workState); const form=$('#budgetForm'); if(!preset||!form)return; Object.entries(preset.categories).forEach(([k,v])=>{if(form.elements[k])form.elements[k].value=v;}); updateBudgetTotal(); showToast('State monthly preset restored. Review it, then save.'); });
 $('#applyInflationPreset')?.addEventListener('click', ()=>{ const preset=window.CollegeTabCostOfLiving2026?.inflationPreset?.(); const form=$('#budgetForm'); if(!preset||!form)return; Object.entries(preset.rates).forEach(([key,value])=>{const input=form.elements[`${key}InflationRate`];if(input)input.value=value;}); showToast('BLS sectional inflation preset restored. Review it, then save.'); });
-$('#budgetForm')?.addEventListener('submit', event=>{ event.preventDefault(); const form=event.currentTarget; if(!form.reportValidity())return; const school=plan.schools.find(s=>s.id===projectionSchoolId); if(!school){showToast('Choose a college path first.');return;} const budget=budgetValuesFromForm(form); const inflationRates=budgetInflationValuesFromForm(form); if(!Object.values(budget).every(Number.isFinite)){showToast('Complete every monthly budget category, including explicit $0 values.');return;} if(!Object.values(inflationRates).every(Number.isFinite)){showToast('Complete every sectional inflation rate, including explicit 0% values.');return;} school.scenario=normalizeScenario({...school.scenario,budget:{...budget,inflationRates,inflationSource:'custom-or-confirmed-bls-preset',source:'custom-or-confirmed-preset',sourceState:school.scenario.workState}}); persistPlan({archive:true}); showToast('Monthly budget + sectional inflation saved.'); setRoute('savings',{pushHash:true}); });
+$('#budgetForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const school = plan.schools.find(item => item.id === projectionSchoolId);
+  if (!school) { showToast('Choose a college path first.'); return; }
+  const budget = budgetValuesFromForm(form);
+  const inflationRates = budgetInflationValuesFromForm(form);
+  if (!Object.values(budget).every(Number.isFinite)) {
+    showToast('Complete every monthly budget category, including explicit $0 values.');
+    return;
+  }
+  if (!Object.values(inflationRates).every(Number.isFinite)) {
+    showToast('Complete every sectional inflation rate, including explicit 0% values.');
+    return;
+  }
+  school.scenario = normalizeScenario({ ...school.scenario, budget: {
+    ...budget, inflationRates, inflationSource: 'custom-or-confirmed-bls-preset',
+    source: 'custom-or-confirmed-preset', sourceState: school.scenario.workState
+  } });
+  if (!persistPlan({ archive: true })) {
+    showToast('Could not fully save your budget. Keep this tab open and try saving again.');
+    return;
+  }
+  showToast('Monthly budget + sectional inflation saved.');
+  setRoute('savings', { pushHash: true });
+});
 $('#savingsForm')?.addEventListener('input', event=>{ const slider=event.target.closest?.('input[type="range"][name^="contribution"]'); if(slider){const maximum=Number(slider.max)||0; slider.dataset.rate=String(maximum>0?Math.max(0,Math.min(100,(Number(slider.value)||0)/maximum*100)):0);} updateSavingsCapacityPreview(); });
 $('#savingsForm')?.addEventListener('change', event=>{ const form=event.currentTarget; if(event.target===form.elements.k401Available && !form.elements.k401Available.checked)form.elements.contribution401k.dataset.rate='0'; if(event.target===form.elements.hsaCoverage && form.elements.hsaCoverage.value==='none')form.elements.contributionHsa.dataset.rate='0'; updateSavingsCapacityPreview(); });
-$('#savingsForm')?.addEventListener('submit', event=>{ event.preventDefault(); const form=event.currentTarget; if(!form.reportValidity())return; const contributionRates=contributionRatesFromSliders(form); if(!form.elements.k401Available.checked && contributionRates.k401>0){showToast('Set the 401(k) slider to $0 or enable 401(k) access.');return;} if(form.elements.hsaCoverage.value==='none' && contributionRates.hsa>0){showToast('Set the HSA slider to $0 or choose HSA eligibility.');return;} plan.projection=projectionFromSavingsForm(form,contributionRates,true); const saved=persistPlan({archive:true}); const result=calculateScenarioForSchool(plan.schools.find(s=>s.id===projectionSchoolId)).result; showToast(result?.ready?(saved?`Scenario calculated · ${result.fingerprint}`:'Scenario calculated for this session.'):`Saved. Still needed: ${scenarioMissingCopy(result,3)}.`); renderProjection(); setRoute('compare',{pushHash:true}); });
+$('#savingsForm')?.addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (!form.reportValidity()) return;
+  const contributionRates = contributionRatesFromSliders(form);
+  if (!form.elements.k401Available.checked && contributionRates.k401 > 0) {
+    showToast('Set the 401(k) slider to $0 or enable 401(k) access.');
+    return;
+  }
+  if (form.elements.hsaCoverage.value === 'none' && contributionRates.hsa > 0) {
+    showToast('Set the HSA slider to $0 or choose HSA eligibility.');
+    return;
+  }
+  plan.projection = projectionFromSavingsForm(form, contributionRates, true);
+  if (!persistPlan({ archive: true })) {
+    showToast('Could not fully save your savings settings. Keep this tab open and try saving again.');
+    return;
+  }
+  const result = calculateScenarioForSchool(plan.schools.find(item => item.id === projectionSchoolId)).result;
+  showToast(result?.ready ? `Scenario calculated · ${result.fingerprint}` : `Saved. Still needed: ${scenarioMissingCopy(result, 3)}.`);
+  renderProjection();
+  setRoute('compare', { pushHash: true });
+});
 // Local prototype plan management.
 $('#newPlanForm')?.addEventListener('submit', event => {
   event.preventDefault();
-  archivePlan(plan);
   const name = $('#newPlanNameInput').value.trim().slice(0, 60);
-  plan = freshPlan(name || 'Untitled plan', { applyDefaults: true });
-  const saved = writeStorage(CURRENT_PLAN_KEY, plan);
+  if (!switchCurrentPlan(freshPlan(name || 'Untitled plan', { applyDefaults: true }))) return;
   closeDialog('newPlanDialog');
-  renderAll();
-  if (saved) markSaved(); else markSaveFailed();
   setOnboardingStep(1);
   setRoute('onboarding', { pushHash: true });
-  showToast(saved ? 'New local plan created.' : 'New plan created for this session; local storage is unavailable.');
+  showToast('New local plan created.');
 });
 
 $('#confirmDeletePlan')?.addEventListener('click', () => {
   if (!pendingDeletePlanId) return;
-  const before = savedPlans.length;
-  savedPlans = savedPlans.filter(item => item.id !== pendingDeletePlanId || item.id === plan.id);
-  const removed = savedPlans.length < before;
-  const saved = writeStorage(SAVED_PLANS_KEY, savedPlans);
+  const nextSavedPlans = savedPlans.filter(item => item.id !== pendingDeletePlanId || item.id === plan.id);
+  const removed = nextSavedPlans.length < savedPlans.length;
+  if (removed && !writeStorage(SAVED_PLANS_KEY, nextSavedPlans)) {
+    showPlanWriteError('#deletePlanError');
+    return;
+  }
+  if (removed) savedPlans = nextSavedPlans;
   pendingDeletePlanId = '';
   closeDialog('deletePlanDialog');
   renderSaved();
-  showToast(!removed ? 'That plan is no longer available.' : saved ? 'Saved local plan deleted.' : 'Plan removed for this session; local storage is unavailable.');
+  showToast(removed ? 'Saved local plan deleted.' : 'That plan is no longer available.');
 });
 
 // Settings.
@@ -2297,12 +2558,6 @@ $('#settingsForm')?.addEventListener('submit', event => {
   document.body.classList.toggle('reduce-motion', settings.reduceMotion);
   showToast(saved ? 'Workspace preferences saved locally.' : 'This browser could not save workspace preferences.');
 });
-
-$('#signOutLink')?.addEventListener('click', () => {
-  try { sessionStorage.removeItem(SESSION_KEY); } catch { /* no-op */ }
-});
-
-$('#billingPrototypeButton')?.addEventListener('click', () => openDialog('billingDialog'));
 
 // Close dialogs on backdrop click, preserving clicks inside the card.
 $$('.fl-dialog').forEach(dialog => dialog.addEventListener('click', event => {
@@ -2326,7 +2581,7 @@ window.addEventListener('pointermove', event => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if ($('#appRail')?.classList.contains('is-open')) closeMobileRail();
+  if ($('#appRail')?.classList.contains('is-open')) closeMobileRail({ restoreFocus: true });
 });
 
 const mobileMedia = matchMedia('(max-width: 820px)');
@@ -2339,4 +2594,4 @@ renderAll();
 loadSettings();
 setOnboardingStep(1);
 syncMobileRailAccessibility();
-setRoute(location.hash.slice(1) || 'overview');
+setRoute(location.hash.slice(1) || 'overview', { focusHeading: false });

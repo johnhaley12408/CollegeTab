@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="design-system.css" />
-  <link rel="stylesheet" href="app.css?v=20261008.1" />
+  <link rel="stylesheet" href="app.css?v=20261212.3" />
 </head>
 <body class="app-page">
   <div class="app-field" aria-hidden="true"></div>
@@ -47,8 +47,7 @@
       <div class="rail-group-label fl-mono">Workspace</div>
       <a href="#overview" data-route="overview"><span>H</span><strong>Overview</strong></a>
       <a href="#saved" data-route="saved"><span>S</span><strong>Saved plans</strong></a>
-      <a href="#account" data-route="account"><span>A</span><strong>Account</strong></a>
-      <a href="#billing" data-route="billing"><span>B</span><strong>Billing</strong></a>
+      <a href="#account" data-route="account"><span>P</span><strong>Preferences</strong></a>
     </nav>
 
     <div class="rail-foot">
@@ -67,8 +66,9 @@
       </div>
       <div class="workspace-actions">
         <span class="save-status fl-mono" id="saveStatus"><i></i>Saved locally</span>
-        <button class="profile-button" type="button" data-route-button="account" aria-label="Open account settings">YOU</button>
+        <button class="profile-button" type="button" data-route-button="account" aria-label="Open workspace preferences">YOU</button>
       </div>
+      <p class="plan-storage-notice" id="planStorageNotice" role="alert" hidden></p>
     </header>
 
     <div class="workspace-views">
@@ -136,7 +136,7 @@
             <button type="button" data-onboarding-step="2"><span>02</span><strong>Education timeline</strong></button>
             <button type="button" data-onboarding-step="3"><span>03</span><strong>Priorities</strong></button>
           </aside>
-          <form class="onboarding-form" id="onboardingForm">
+          <form class="onboarding-form" id="onboardingForm" novalidate>
             <div class="onboarding-panel is-active" data-onboarding-panel="1">
               <span class="fl-mono panel-kicker">Step 01 / Plan basics</span>
               <h3>Who is this plan for?</h3>
@@ -235,10 +235,10 @@
             <strong>TYPE A COLLEGE NAME.</strong>
           </label>
           <div class="college-search-input-wrap">
-            <input class="college-search-input" id="collegeSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="Search colleges and universities…" aria-controls="collegeSearchResults" aria-expanded="false">
-            <span class="college-search-state fl-mono" id="collegeSearchState">2+ characters</span>
+            <input class="college-search-input" id="collegeSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="Search colleges and universities…" aria-controls="collegeSearchResults">
+            <span class="college-search-state fl-mono" id="collegeSearchState" role="status">2+ characters</span>
           </div>
-          <div class="college-search-results" id="collegeSearchResults" role="listbox" aria-label="College search results"></div>
+          <div class="college-search-results" id="collegeSearchResults" role="group" aria-label="College search results"></div>
         </section>
 
         <div class="school-search-bar shortlist-bar">
@@ -284,7 +284,7 @@
             <label>
               <span class="fl-label">Expected years of attendance</span>
               <select class="fl-select" id="costYears">
-                <option value="1">1 year</option><option value="2">2 years</option><option value="3">3 years</option><option value="4">4 years</option>
+                <option value="">Choose years</option><option value="1">1 year</option><option value="2">2 years</option><option value="3">3 years</option><option value="4">4 years</option>
                 <option value="5">5 years</option><option value="6">6 years</option><option value="7">7 years</option><option value="8">8 years</option>
               </select>
               <small>Defaults to the plan timeline when available and can be changed per school.</small>
@@ -293,7 +293,7 @@
 
           <div class="cost-integrity-note fl-notice">
             <span class="fl-notice__label">Data integrity</span>
-            <p>IPEDS/College Scorecard often combines <b>tuition + required fees</b> and combines <b>transportation + personal/other expenses</b>. CollegeTab keeps those federal totals intact until both component overrides are supplied, so the math never depends on a fabricated split.</p>
+            <p>IPEDS/College Scorecard often combines <b>tuition + required fees</b> and combines <b>transportation + personal/other expenses</b>. Enter combined tuition and fees as one figure when that’s what your offer lists. Otherwise, both separate overrides are needed before they replace a federal combined figure.</p>
           </div>
 
           <form class="cost-editor" id="collegeCostForm">
@@ -305,18 +305,19 @@
               <span class="source-chip">SOURCE</span>
             </div>
             <div class="cost-split-grid">
-              <label class="cost-input-card"><span class="fl-label">Tuition override</span><div class="money-input"><span>$</span><input id="costTuition" name="tuition" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="Leave blank to use federal combined total"></div><small>Enter only if you know tuition separately from required fees.</small></label>
-              <label class="cost-input-card"><span class="fl-label">Mandatory fees override</span><div class="money-input"><span>$</span><input id="costMandatoryFees" name="mandatoryFees" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Leave blank unless verified"></div><small>Tuition + fees overrides replace the federal combined figure only when both are entered.</small></label>
+              <label class="cost-input-card cost-input-card--wide"><span class="fl-label">Combined tuition + required fees override</span><div class="money-input"><span>$</span><input id="costTuitionFeesTotal" name="tuitionFeesTotal" type="number" min="0" max="350000" step="1" inputmode="numeric" aria-label="Combined tuition and required fees override" aria-describedby="tuitionEntryStatus"></div><small id="tuitionEntryStatus">If entered, this total replaces the federal figure and both separate entries below.</small></label>
+              <label class="cost-input-card"><span class="fl-label">Tuition override</span><div class="money-input"><span>$</span><input id="costTuition" name="tuition" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="Leave blank to use federal combined total"></div><small>Use only if you know tuition separately from required fees.</small></label>
+              <label class="cost-input-card"><span class="fl-label">Mandatory fees override</span><div class="money-input"><span>$</span><input id="costMandatoryFees" name="mandatoryFees" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Leave blank unless verified"></div><small>Used only if the combined override is blank and both separate values are entered.</small></label>
             </div>
 
             <div class="cost-line cost-line--editable">
               <div><span class="cost-line__index">02</span><strong>Room and board</strong><small id="roomBoardSource">IPEDS source</small></div>
-              <div class="money-input"><span>$</span><input id="costRoomBoard" name="roomBoard" type="number" min="0" max="150000" step="1" inputmode="numeric"></div>
+              <div class="money-input"><span>$</span><input id="costRoomBoard" aria-label="Room and board" name="roomBoard" type="number" min="0" max="150000" step="1" inputmode="numeric"></div>
               <button type="button" class="cost-reset" data-reset-cost="roomBoard">USE SOURCE</button>
             </div>
             <div class="cost-line cost-line--editable">
               <div><span class="cost-line__index">03</span><strong>Books / supplies</strong><small id="booksSource">IPEDS source</small></div>
-              <div class="money-input"><span>$</span><input id="costBooks" name="booksSupplies" type="number" min="0" max="50000" step="1" inputmode="numeric"></div>
+              <div class="money-input"><span>$</span><input id="costBooks" aria-label="Books and supplies" name="booksSupplies" type="number" min="0" max="50000" step="1" inputmode="numeric"></div>
               <button type="button" class="cost-reset" data-reset-cost="booksSupplies">USE SOURCE</button>
             </div>
 
@@ -390,26 +391,30 @@
           <article id="compareReadinessB"></article>
         </div>
 
-        <div class="compare-shell compare-shell--scenario" aria-label="Scenario comparison metrics">
-          <div class="compare-row compare-row--head">
-            <span class="fl-mono">Metric</span>
-            <div id="compareHeadA"><b>School A</b><small>Add a college</small></div>
-            <div id="compareHeadB"><b>School B</b><small>Add a college</small></div>
+        <p id="compareDurationNote" class="compare-duration-note" hidden>The plans cover different numbers of years. The totals aren’t annual prices.</p>
+        <div class="compare-shell compare-shell--scenario" id="compareMetrics" role="table" aria-label="School comparison" aria-describedby="compareCostNote">
+          <div class="compare-row compare-row--head" role="row">
+            <span class="fl-mono" role="columnheader">Metric</span>
+            <div id="compareHeadA" role="columnheader"><b>School A</b><small>Add a college</small></div>
+            <div id="compareHeadB" role="columnheader"><b>School B</b><small>Add a college</small></div>
           </div>
-          <div class="compare-row"><span>Projected college cost</span><strong id="compareTotalCostA">—</strong><strong id="compareTotalCostB">—</strong></div>
-          <div class="compare-row"><span>Student debt at graduation</span><strong id="compareDebtA">—</strong><strong id="compareDebtB">—</strong></div>
-          <div class="compare-row"><span>Federal student debt</span><strong id="compareFederalDebtA">—</strong><strong id="compareFederalDebtB">—</strong></div>
-          <div class="compare-row"><span>Private student debt</span><strong id="comparePrivateDebtA">—</strong><strong id="comparePrivateDebtB">—</strong></div>
-          <div class="compare-row"><span>Parent PLUS debt</span><strong id="compareParentDebtA">—</strong><strong id="compareParentDebtB">—</strong></div>
-          <div class="compare-row"><span>Expected starting salary</span><strong id="compareSalaryA">—</strong><strong id="compareSalaryB">—</strong></div>
-          <div class="compare-row"><span>First-year monthly take-home</span><strong id="compareTakeHomeA">—</strong><strong id="compareTakeHomeB">—</strong></div>
-          <div class="compare-row"><span>Student loan minimum once repayment is active</span><strong id="compareLoanPaymentA">—</strong><strong id="compareLoanPaymentB">—</strong></div>
-          <div class="compare-row"><span>Debt-free age</span><strong id="compareDebtFreeA">—</strong><strong id="compareDebtFreeB">—</strong></div>
-          <div class="compare-row compare-row--result"><span id="compareNetWorthLabel">Net worth at target age</span><strong id="compareNetWorthA">—</strong><strong id="compareNetWorthB">—</strong></div>
-          <div class="compare-row"><span id="compareFamilyOpportunityLabel">Family contribution future value at target age</span><strong id="compareFamilyOpportunityA">—</strong><strong id="compareFamilyOpportunityB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Planned attendance</span><strong role="cell" id="compareYearsA">—</strong><strong role="cell" id="compareYearsB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Projected college cost</span><strong role="cell" id="compareTotalCostA">—</strong><strong role="cell" id="compareTotalCostB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Cost after grants and scholarships</span><strong role="cell" id="compareAfterGrantsA">—</strong><strong role="cell" id="compareAfterGrantsB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Funding gap after family contribution</span><strong role="cell" id="compareFundingGapA">—</strong><strong role="cell" id="compareFundingGapB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Student debt at graduation</span><strong role="cell" id="compareDebtA">—</strong><strong role="cell" id="compareDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Federal student debt</span><strong role="cell" id="compareFederalDebtA">—</strong><strong role="cell" id="compareFederalDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Private student debt</span><strong role="cell" id="comparePrivateDebtA">—</strong><strong role="cell" id="comparePrivateDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Parent PLUS debt</span><strong role="cell" id="compareParentDebtA">—</strong><strong role="cell" id="compareParentDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Expected starting salary</span><strong role="cell" id="compareSalaryA">—</strong><strong role="cell" id="compareSalaryB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">First-year monthly take-home</span><strong role="cell" id="compareTakeHomeA">—</strong><strong role="cell" id="compareTakeHomeB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Student loan minimum once repayment is active</span><strong role="cell" id="compareLoanPaymentA">—</strong><strong role="cell" id="compareLoanPaymentB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Debt-free age</span><strong role="cell" id="compareDebtFreeA">—</strong><strong role="cell" id="compareDebtFreeB">—</strong></div>
+          <div class="compare-row compare-row--result" role="row"><span role="rowheader" id="compareNetWorthLabel">Net worth at target age</span><strong role="cell" id="compareNetWorthA">—</strong><strong role="cell" id="compareNetWorthB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader" id="compareFamilyOpportunityLabel">Family contribution future value at target age</span><strong role="cell" id="compareFamilyOpportunityA">—</strong><strong role="cell" id="compareFamilyOpportunityB">—</strong></div>
         </div>
         <div class="compare-foot compare-foot--scenario">
-          <p><b>Important:</b> the net-worth difference is a modeled financial consequence under the assumptions entered—not a ranking of academic quality, fit, or life outcomes. State tax is a planning estimate and future tax law is unknowable.</p>
+          <div><p id="compareCostNote">The cost rows are totals over each school’s planned attendance. The funding gap is the amount still needed before loan fees and interest.</p><p><b>Important:</b> the net-worth difference is a modeled financial consequence under the assumptions entered—not a ranking of academic quality, fit, or life outcomes. State tax is a planning estimate and future tax law is unknowable.</p></div>
           <button class="fl-button fl-button--lime" type="button" id="editScenarioButton"><span>Edit scenario assumptions</span><span class="fl-button__arrow">→</span></button>
         </div>
       </section>
@@ -463,7 +468,7 @@
                 <p>Choose the federal status and how you would cover any remaining gap. CollegeTab builds each academic year automatically; open Advanced only when you want to change the mix.</p>
               </div>
               <div class="simple-loan-grid">
-                <label><span class="fl-label">1. Federal dependency status</span><select class="fl-select" name="dependencyStatus" required><option value="">Choose status</option><option value="dependent">Dependent undergraduate</option><option value="dependent_plus_denied">Dependent / parent unable to obtain PLUS</option><option value="independent">Independent undergraduate</option></select><small>This sets the annual federal Direct Loan limits automatically.</small></label>
+                <label><span class="fl-label">1. Federal dependency status</span><select class="fl-select" name="dependencyStatus" aria-describedby="loanEnrollmentHelp" required><option value="">Choose status</option><option value="dependent">Dependent undergraduate</option><option value="dependent_plus_denied">Dependent / parent unable to obtain PLUS</option><option value="independent">Independent undergraduate</option></select><small id="loanEnrollmentHelp">Estimates use full-time federal Direct Loan limits. If you’re part-time or finishing in a short term, use your school’s actual loan amounts in Custom annual mix.</small></label>
                 <label><span class="fl-label">2. After federal loans, cover the rest with</span><select class="fl-select" name="fundingPreference" required><option value="private">Private student loan</option><option value="parent_plus">Parent PLUS — parent debt</option><option value="federal_only">Federal Direct only — leave a gap</option><option value="custom">Custom annual mix — advanced</option></select><small>CollegeTab calculates every academic year for you. Parent PLUS remains separate from the student's debt.</small></label>
                 <div class="simple-private-fields" id="simplePrivateFields">
                   <label><span class="fl-label">3. Estimated private-loan APR</span><div class="suffix-input"><input class="fl-input" name="privateAprAssumption" type="number" min="0" max="100" step="0.01" placeholder="From lender quote"><span>%</span></div><small>Enter one planning rate; use Advanced only if annual tranches differ.</small></label>
@@ -652,7 +657,7 @@
             <span class="fl-mono view-index">[ 05 / SAVED PLANS ]</span>
             <h2 id="savedHeading">KEEP EVERY<br><span>PLAN.</span></h2>
           </div>
-          <p>Scenario history will eventually sync to an account. In this prototype, plan structure is stored only in this browser so navigation and state can be tested safely.</p>
+          <p>Plans are stored only in this browser. Use the same browser to reopen them. Clearing site data can remove them.</p>
         </div>
         <div class="saved-toolbar"><span class="fl-mono">Local prototype</span><button class="fl-button fl-button--lime" type="button" data-new-plan><span>New plan</span><span class="fl-button__arrow">＋</span></button></div>
         <div class="saved-list" id="savedList"></div>
@@ -664,7 +669,7 @@
             <span class="fl-mono view-index">[ ACCOUNT ]</span>
             <h2 id="accountHeading">YOUR<br><span>WORKSPACE.</span></h2>
           </div>
-          <p>Account identity and cloud sync are not connected yet. These preferences demonstrate the final information architecture without collecting unnecessary data.</p>
+          <p>These preferences are saved only in this browser. No account is required.</p>
         </div>
         <form class="settings-panel" id="settingsForm">
           <div class="settings-section">
@@ -678,26 +683,16 @@
             <span class="fl-mono">Product preferences</span>
             <label class="setting-toggle"><span><b>Reduced interface motion</b><small>Use fewer decorative transitions inside the app.</small></span><input type="checkbox" name="reduceMotion"></label>
           </div>
-          <div class="settings-actions"><button class="fl-button fl-button--blue" type="submit"><span>Save preferences</span><span class="fl-button__arrow">✓</span></button><a class="fl-button fl-button--quiet" href="auth.html" id="signOutLink">Sign out of prototype →</a></div>
+          <div class="settings-actions"><button class="fl-button fl-button--blue" type="submit"><span>Save preferences</span><span class="fl-button__arrow">✓</span></button><a class="fl-button fl-button--quiet" href="index.html">Return to home →</a></div>
         </form>
       </section>
 
       <section class="workspace-view" data-view="billing" aria-labelledby="billingHeading">
         <div class="view-heading compact-heading">
-          <div>
-            <span class="fl-mono view-index">[ BILLING ]</span>
-            <h2 id="billingHeading">ONE PRICE.<br><span>NO TIER MAZE.</span></h2>
-          </div>
-          <p>The billing shell is designed around the planned annual subscription. Stripe and real entitlements will be connected only after the core planning engine is working.</p>
+          <div><span class="fl-mono view-index">[ TEST ACCESS ]</span><h2 id="billingHeading">NO PAYMENTS<br><span>IN THIS BUILD.</span></h2></div>
+          <p>Launch pricing hasn’t been set. You can still use the planning workspace without entering payment details.</p>
         </div>
-        <div class="billing-grid">
-          <article class="billing-current fl-surface--ink">
-            <span class="fl-mono">Current access</span><h3>Prototype</h3><p>Local planning shell. No payment method attached.</p><div class="billing-status"><i></i>NO ACTIVE SUBSCRIPTION</div>
-          </article>
-          <article class="billing-offer fl-surface--coral">
-            <span class="fl-mono">CollegeTab annual</span><div class="billing-price"><sup>$</sup>29<small>.99 / year</small></div><p>Unlimited planning scenarios, comparisons, projections and saved plans when the production product launches.</p><button class="fl-button" type="button" id="billingPrototypeButton"><span>Billing integration next</span><span class="fl-button__arrow">↗</span></button>
-          </article>
-        </div>
+        <a class="fl-button fl-button--lime" href="#overview" data-route="overview"><span>Open workspace</span><span class="fl-button__arrow">→</span></a>
       </section>
     </div>
   </main>
@@ -721,21 +716,23 @@
     </form>
   </dialog>
 
+  <dialog class="fl-dialog" id="removeCollegeDialog" aria-labelledby="removeCollegeHeading" aria-describedby="removeCollegeCopy">
+    <div class="dialog-card">
+      <div class="dialog-head"><span class="fl-mono">Edit shortlist</span><button type="button" aria-label="Close dialog" data-close-dialog="removeCollegeDialog">×</button></div>
+      <h2 id="removeCollegeHeading">REMOVE THIS<br><span>COLLEGE?</span></h2>
+      <p id="removeCollegeCopy"></p>
+      <p id="removeCollegeError" role="alert" hidden data-default-message="The browser couldn’t save the removal. Your school is still in the plan. Try again or cancel."></p>
+      <div class="dialog-actions"><button class="fl-button fl-button--quiet" type="button" data-close-dialog="removeCollegeDialog" autofocus>Cancel</button><button class="fl-button fl-button--danger" type="button" id="confirmRemoveCollege">Remove college</button></div>
+    </div>
+  </dialog>
+
   <dialog class="fl-dialog" id="deletePlanDialog">
     <div class="dialog-card">
       <div class="dialog-head"><span class="fl-mono">Delete local plan</span><button type="button" aria-label="Close dialog" data-close-dialog="deletePlanDialog">×</button></div>
       <h2>DELETE THIS<br><span>LOCAL PLAN?</span></h2>
       <p id="deletePlanCopy">This removes the saved plan from this browser. The current plan is never deleted from this dialog.</p>
+      <p id="deletePlanError" role="alert" hidden data-default-message="The browser couldn’t save the deletion. The plan is still saved. Try again or cancel."></p>
       <div class="dialog-actions"><button class="fl-button fl-button--quiet" type="button" data-close-dialog="deletePlanDialog">Cancel</button><button class="fl-button fl-button--danger" type="button" id="confirmDeletePlan"><span>Delete plan</span><span class="fl-button__arrow">×</span></button></div>
-    </div>
-  </dialog>
-
-  <dialog class="fl-dialog" id="billingDialog">
-    <div class="dialog-card">
-      <div class="dialog-head"><span class="fl-mono">Billing status</span><button aria-label="Close dialog" data-close-dialog="billingDialog">×</button></div>
-      <h2>NOT CONNECTED.<br><span>ON PURPOSE.</span></h2>
-      <p>Stripe checkout and subscription entitlements belong after the core product works. This prevents a polished purchase flow from outrunning the actual planning engine.</p>
-      <div class="dialog-actions"><button class="fl-button fl-button--blue" type="button" data-close-dialog="billingDialog"><span>Got it</span><span class="fl-button__arrow">✓</span></button></div>
     </div>
   </dialog>
 

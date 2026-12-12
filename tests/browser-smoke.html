@@ -1,0 +1,628 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CollegeTab browser smoke test</title>
+<pre id="test-result">RUNNING</pre>
+<script>
+'use strict';
+const result = document.querySelector('#test-result');
+const frame = document.createElement('iframe');
+frame.title = 'CollegeTab test viewport';
+frame.style.cssText = 'width:390px;height:850px;border:0;display:block';
+const currentKey = 'collegetab.currentPlan.v1';
+const savedKey = 'collegetab.savedPlans.v1';
+const id = 'fixture-two-schools';
+const school = (id, name, tuition, grantsScholarships, needsLoans) => ({
+  id, name,
+  cost: { years: '1', growthRate: 0, overrides: {
+    tuition, mandatoryFees: 0, roomBoard: 0, booksSupplies: 0,
+    transportation: 0, personalExpenses: 0, grantsScholarships, familyContribution: 13000
+  }},
+  scenario: {
+    dependencyStatus: 'dependent', fundingPreference: needsLoans ? 'private' : 'federal_only',
+    ...(needsLoans ? { privateAprAssumption: 8, privateFeeRateAssumption: 2 } : {}),
+    startSalary: 70000, workState: 'CT',
+    budget: { food: 350, housing: 900, transportation: 200, healthcare: 120,
+      entertainment: 100, charity: 0, misc: 175 }
+  }
+});
+const fixture = {
+  id, name: 'Fictional college comparison',
+  profile: { role: 'student', startYear: new Date().getFullYear(), yearsEnrolled: '1' },
+  schools: [
+    school('school-a', 'Northwoods Institute of Engineering and Applied Sciences', 40000, 27000, false),
+    school('school-b', 'Lakeview College', 29000, 10000, true)
+  ],
+  compare: { aId: 'school-a', bId: 'school-b' },
+  projection: { savingsConfirmed: true }
+};
+const assert = (condition, description) => { if (!condition) throw Error(description); };
+const openPage = async path => {
+  const loaded = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  frame.src = '../' + path;
+  if (!frame.isConnected) document.body.appendChild(frame);
+  await loaded;
+  return frame.contentDocument;
+};
+const open = (route, step) => openPage('app.html?smoke=' + step + '#' + route);
+const value = (doc, id) => doc.getElementById(id).textContent.trim();
+const schoolReady = (doc, side) => value(doc, 'compareReadiness' + side);
+function fits(doc, width, mobile) {
+  const shell = doc.querySelector('.compare-shell');
+  const cells = shell.querySelectorAll('.compare-row > *');
+  const row = shell.querySelector('.compare-row:not(.compare-row--head)');
+  const [label, first, second] = Array.from(row.children, cell => cell.getBoundingClientRect());
+  assert(doc.documentElement.clientWidth <= width && doc.documentElement.clientWidth >= width - 20,
+    'incorrect iframe viewport at ' + width);
+  assert(shell.clientWidth > 0 && shell.scrollWidth <= shell.clientWidth + 1,
+    'comparison overflows at ' + width);
+  if (doc.documentElement.scrollWidth > doc.documentElement.clientWidth + 1) {
+    const pageWidth = doc.documentElement.clientWidth;
+    const offenders = [...doc.querySelectorAll('[data-view="compare"] *')].map(node => {
+      const box = node.getBoundingClientRect();
+      return { label: node.id || node.className || node.tagName, right: Math.round(box.right) };
+    }).filter(box => box.right > pageWidth + 1).sort((a, b) => b.right - a.right).slice(0, 6);
+    throw Error('page overflows at ' + width + ' (scroll ' + doc.documentElement.scrollWidth +
+      ', client ' + pageWidth + '): ' + JSON.stringify(offenders));
+  }
+  assert(Array.from(cells).every(cell => cell.scrollWidth <= cell.clientWidth + 1),
+    'comparison value or label clipped at ' + width);
+  assert(Math.abs(first.top - second.top) < 1 && first.right <= second.left,
+    'school values not side by side at ' + width);
+  assert(mobile ? label.bottom <= first.top : Math.abs(first.top - label.top) < 1,
+    'metric label not in expected position at ' + width);
+}
+function snapshot(doc) {
+  return {
+    schools: ['A','B'].map(side => doc.querySelector('#compareSelect' + side).value),
+    text: ['TotalCost','Debt','FederalDebt','PrivateDebt','NetWorth','AfterGrants','FundingGap'].flatMap(metric =>
+      ['A','B'].map(side => value(doc, 'compare' + metric + side))),
+    fingerprints: ['A','B'].map(side => doc.querySelector('#compareHead' + side + ' small').textContent.trim())
+  };
+}
+(async () => {
+  // The repository can be served by GitHub Pages. Never touch real saved plans.
+  if (location.hostname !== '127.0.0.1') {
+    result.textContent = 'This fixture only runs from the local test runner.';
+    return;
+  }
+  assert(!localStorage.getItem(currentKey) && !localStorage.getItem(savedKey),
+    'Smoke test requires a fresh browser profile; existing plans were left untouched.');
+  const landing = await openPage('index.html?smoke=landing');
+  const entry = landing.querySelector('.primary-action');
+  assert(entry?.getAttribute('href') === 'app.html#onboarding', 'homepage must link directly to setup');
+  assert(!landing.querySelector('#pricing .price'), 'test access must not show an unapproved launch price');
+  const opened = new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+  entry.click();
+  await opened;
+  assert(frame.contentDocument.querySelector('[data-view="onboarding"].is-active'), 'homepage link did not open setup');
+  const setup = frame.contentDocument;
+  const setupForm = setup.querySelector('#onboardingForm');
+  const setupName = 'Fictional first-run setup';
+  const startYear = String(new Date().getFullYear() + 1);
+  const prioritiesStep = setup.querySelector('[data-onboarding-step="3"]');
+  prioritiesStep.click();
+  const student = setupForm.querySelector('[name="role"][value="student"]');
+  assert(setup.querySelector('[data-onboarding-panel="1"].is-active') &&
+    setup.activeElement === student, 'step shortcut skipped the required role without focusing it');
+  student.click();
+  setupForm.elements.planName.value = setupName;
+  setup.querySelector('#onboardingNext').click();
+  assert(setup.querySelector('[data-onboarding-panel="2"].is-active'), 'setup did not advance to timeline');
+  setupForm.elements.startYear.value = '1800';
+  prioritiesStep.click();
+  assert(setup.querySelector('[data-onboarding-panel="2"].is-active') &&
+    setup.activeElement === setupForm.elements.startYear, 'invalid year did not stay visible and focused');
+  setupForm.elements.startYear.value = startYear;
+  prioritiesStep.click();
+  assert(setup.activeElement === setupForm.elements.yearsEnrolled, 'missing duration was not focused');
+  setupForm.elements.yearsEnrolled.value = '4';
+  setupForm.elements.programType.value = 'bachelor';
+  prioritiesStep.click();
+  assert(setup.querySelector('[data-onboarding-panel="3"].is-active'), 'valid setup did not advance to priorities');
+  setupForm.querySelector('[name="priorities"][value="cost"]').click();
+  setup.querySelector('#onboardingFinish').click();
+  const firstRun = JSON.parse(localStorage.getItem(currentKey));
+  assert(firstRun?.name === setupName && firstRun.profile.role === 'student' &&
+    firstRun.profile.startYear === startYear && firstRun.profile.yearsEnrolled === '4' &&
+    firstRun.profile.programType === 'bachelor' && firstRun.profile.priorities.includes('cost'),
+    'first-run setup did not save selected inputs');
+  assert(frame.contentWindow.location.hash === '#colleges' && setup.activeElement.id === 'collegesHeading',
+    'finished setup did not open college search and focus its heading');
+  const menuButton = setup.querySelector('#mobileMenuButton');
+  const mobileRail = setup.querySelector('#appRail');
+  menuButton.click();
+  assert(menuButton.getAttribute('aria-expanded') === 'true' && !mobileRail.inert &&
+    setup.activeElement === mobileRail.querySelector('[data-route="colleges"]'),
+    'opening the mobile menu did not focus the current step');
+  setup.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert(menuButton.getAttribute('aria-expanded') === 'false' && mobileRail.inert &&
+    setup.activeElement === menuButton, 'Escape did not close the menu and return focus');
+  menuButton.click();
+  mobileRail.querySelector('[data-route="compare"]').click();
+  assert(setup.activeElement.id === 'compareHeading' && mobileRail.inert &&
+    setup.querySelector('[data-view="colleges"]').getAttribute('aria-hidden') === 'true',
+    'choosing another step did not move focus out of the hidden menu');
+  const traversedBack = new Promise(resolve => frame.contentWindow.addEventListener('hashchange', resolve, { once: true }));
+  frame.contentWindow.history.back();
+  await traversedBack;
+  assert(frame.contentWindow.location.hash === '#colleges' && setup.activeElement.id === 'collegesHeading',
+    'browser Back left focus on the previous step');
+  const traversedForward = new Promise(resolve => frame.contentWindow.addEventListener('hashchange', resolve, { once: true }));
+  frame.contentWindow.history.forward();
+  await traversedForward;
+  assert(frame.contentWindow.location.hash === '#compare' && setup.activeElement.id === 'compareHeading',
+    'browser Forward did not focus the visible step');
+  const resumed = await open('onboarding', 'resume-setup');
+  assert(resumed.querySelector('#planNameInput').value === setupName &&
+    resumed.querySelector('#startYearInput').value === startYear, 'setup inputs did not survive reload');
+  // Exercise the actual adapter and bundled file with a simulated federal quota error.
+  const bundledResponse = await fetch('../data/ipeds-2025-identity.json');
+  assert(bundledResponse.ok, 'bundled directory not served: ' + bundledResponse.status);
+  const bundledJson = await bundledResponse.text();
+  const fallbackPage = await open('colleges', 'fallback-search');
+  const fallbackWindow = frame.contentWindow;
+  // A fresh profile contributes no cache entries. Avoid Chromium virtual time
+  // racing the IndexedDB thread in the fixture.
+  Object.defineProperty(fallbackWindow, 'indexedDB', { configurable: true, value: undefined });
+  const originalFetch = fallbackWindow.fetch.bind(fallbackWindow);
+  let liveLookupCalls = 0;
+  fallbackWindow.fetch = (url, options) => {
+    if (String(url).startsWith(fallbackWindow.CollegeTabData.API_BASE)) {
+      liveLookupCalls++;
+      return Promise.resolve(new fallbackWindow.Response('Test rate limit', { status: 429, headers: { 'Retry-After': '120' } }));
+    }
+    if (url === 'data/ipeds-2025-identity.json') {
+      return Promise.resolve(new fallbackWindow.Response(bundledJson, { status: 200 }));
+    }
+    return originalFetch(url, options);
+  };
+  const fallbackSearch = fallbackPage.querySelector('#collegeSearchInput');
+  const searchBackup = async (query, unitId) => {
+    fallbackSearch.value = query;
+    fallbackSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let tries = 0; tries < 80; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const row = [...fallbackPage.querySelectorAll('[data-search-result]:not(:disabled)')]
+        .find(button => button.textContent.includes('UNITID ' + unitId));
+      if (row) return row;
+    }
+    return null;
+  };
+  const fallbackResult = await searchBackup('University of Connecticut', '129020');
+  assert(fallbackResult && fallbackResult.textContent.includes('tuition + fees unavailable') &&
+    fallbackPage.querySelector('#collegeSearchState').textContent.includes('IPEDS BACKUP'),
+    'bundled Storrs search: state=' + fallbackPage.querySelector('#collegeSearchState').textContent +
+    '; result=' + (fallbackResult?.textContent || fallbackPage.querySelector('#collegeSearchResults').textContent).trim().slice(0, 240));
+  const press = (control, key) => control.dispatchEvent(new KeyboardEvent('keydown', {
+    key, bubbles: true, cancelable: true
+  }));
+  fallbackSearch.focus();
+  press(fallbackSearch, 'ArrowDown');
+  assert(fallbackPage.activeElement.matches('[data-search-result]:not(:disabled)'), 'down arrow could not reach the school results');
+  press(fallbackPage.activeElement, 'Escape');
+  assert(fallbackPage.activeElement === fallbackSearch, 'escape did not return to school search');
+  fallbackResult.focus();
+  fallbackResult.click();
+  assert(fallbackPage.activeElement === fallbackSearch, 'adding a school lost keyboard focus');
+  assert(JSON.parse(localStorage.getItem(currentKey)).schools[0]?.unitId === '129020',
+    'did not add the school during simulated rate limiting');
+  assert(fallbackPage.querySelector('#annualCostOutput').textContent.trim() === '—',
+    'unavailable cost was shown as a dollar amount');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(liveLookupCalls === 1, 'school cost enrichment retried while the provider was rate limited');
+  const backupCostForm = fallbackPage.querySelector('#collegeCostForm');
+  const enterBackupCost = (field, amount) => {
+    const input = backupCostForm.elements[field];
+    input.value = String(amount);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  for (const [field, amount] of Object.entries({
+    tuition: 17000, mandatoryFees: 1000, roomBoard: 10000, booksSupplies: 1000,
+    transportation: 500, personalExpenses: 500, growthRate: 0, grantsScholarships: 12000
+  })) enterBackupCost(field, amount);
+  assert(value(fallbackPage, 'costDataStatus').includes('OVERRIDES') &&
+    fallbackPage.querySelector('.school-item__status').textContent.includes('OVERRIDES'),
+    'complete manual costs still looked like missing source data');
+  assert(value(fallbackPage, 'borrowingNote').includes('annual family contribution'),
+    'an already complete cost projection did not name the missing family contribution');
+  const costsBeforeInvalid = localStorage.getItem(currentKey);
+  enterBackupCost('roomBoard', 150001);
+  assert(backupCostForm.elements.roomBoard.getAttribute('aria-invalid') === 'true' &&
+    value(fallbackPage, 'annualCostOutput') === '$30,000' &&
+    localStorage.getItem(currentKey) === costsBeforeInvalid &&
+    value(fallbackPage, 'toast').includes('Room and board'),
+    'out-of-range housing replaced a valid plan value or produced no actionable error');
+  enterBackupCost('growthRate', 0.05);
+  assert(backupCostForm.elements.growthRate.getAttribute('aria-invalid') === 'true' &&
+    localStorage.getItem(currentKey) === costsBeforeInvalid,
+    'a growth rate off the allowed increment was silently rounded or saved');
+  enterBackupCost('roomBoard', 10000);
+  enterBackupCost('growthRate', 0);
+  assert(!backupCostForm.elements.roomBoard.hasAttribute('aria-invalid') &&
+    !backupCostForm.elements.growthRate.hasAttribute('aria-invalid'),
+    'valid corrections did not clear the error state');
+  enterBackupCost('tuitionFeesTotal', 19000);
+  assert(value(fallbackPage, 'annualCostOutput') === '$31,000' &&
+    value(fallbackPage, 'tuitionEntryStatus').includes('$19,000') &&
+    JSON.parse(localStorage.getItem(currentKey)).schools[0].cost.overrides.tuitionFeesTotal === 19000,
+    'combined tuition override was not saved, replaced the wrong amount, or double-counted the separate entries');
+  enterBackupCost('tuitionFeesTotal', 0);
+  assert(value(fallbackPage, 'annualCostOutput') === '$12,000',
+    'explicit zero combined tuition and fees was treated as blank');
+  enterBackupCost('tuitionFeesTotal', '');
+  assert(value(fallbackPage, 'annualCostOutput') === '$30,000' && value(fallbackPage, 'tuitionEntryStatus').includes('both separate'),
+    'clearing the combined override did not restore the two separate entries');
+  fallbackPage.querySelector('a[data-route="compare"]').click();
+  assert(value(fallbackPage, 'compareTotalCostA') === '$120,000' &&
+    value(fallbackPage, 'compareAfterGrantsA') === '$72,000' &&
+    value(fallbackPage, 'compareFundingGapA') === '—' &&
+    value(fallbackPage, 'compareDebtA') === '—', 'cost comparison hid usable figures or assumed unspecified family funding');
+  fallbackPage.querySelector('a[data-route="colleges"]').click();
+  enterBackupCost('familyContribution', 0);
+  assert(value(fallbackPage, 'borrowingOutput') === '$72,000', 'explicit zero family funding was treated as missing');
+  enterBackupCost('familyContribution', 13000);
+  assert(value(fallbackPage, 'borrowingOutput') === '$20,000', 'manual estimates did not complete the four-year funding gap');
+  fallbackPage.querySelector('a[data-route="compare"]').click();
+  assert(value(fallbackPage, 'compareFundingGapA') === '$20,000' &&
+    value(fallbackPage, 'compareDebtA') === '—', 'upfront gap was not shown separately from unmodeled debt');
+  fallbackPage.querySelector('a[data-route="colleges"]').click();
+  // Finish the walkthrough with both fictional aid offers entered via the actual forms.
+  const applyOffer = amounts => {
+    const years = fallbackPage.querySelector('#costYears');
+    years.value = '1';
+    years.dispatchEvent(new Event('change', { bubbles: true }));
+    for (const [field, amount] of Object.entries({
+      booksSupplies: 1000, transportation: 500, personalExpenses: 500,
+      growthRate: 0, familyContribution: 13000, ...amounts
+    })) enterBackupCost(field, amount);
+  };
+  applyOffer({ tuition: 15000, mandatoryFees: 3000, roomBoard: 9000, grantsScholarships: 10000 });
+  const oakland = await searchBackup('Northeastern University Oakland', '118888');
+  assert(oakland && oakland.textContent.includes('Oakland, CA'), 'backup did not distinguish the Oakland campus');
+  oakland.click();
+  applyOffer({ tuitionFeesTotal: 30000, roomBoard: 8000, grantsScholarships: 27000 });
+  const storrsCard = fallbackPage.querySelector('[data-select-school="ipeds-129020"]');
+  storrsCard.focus();
+  press(storrsCard, 'Enter');
+  assert(fallbackPage.activeElement.dataset.selectSchool === 'ipeds-129020' &&
+    fallbackPage.activeElement.getAttribute('aria-pressed') === 'true', 'keyboard selection lost focus after redraw');
+  fallbackPage.querySelector('a[data-route="compare"]').click();
+  const practice = snapshot(fallbackPage);
+  assert(practice.schools.join(',') === 'ipeds-129020,ipeds-118888' &&
+    practice.text.slice(0,4).join('|') === '$29,000|$40,000|—|—' &&
+    practice.text.slice(10).join('|') === '$19,000|$13,000|$6,000|$0',
+    'practice offers did not distinguish sticker price, aid, and borrowing');
+  fits(fallbackPage,390,true);
+  const practiceId = JSON.parse(localStorage.getItem(currentKey)).id;
+  fallbackPage.querySelector('[data-new-plan]').click();
+  fallbackPage.querySelector('#newPlanNameInput').value = 'Temporary practice plan';
+  fallbackPage.querySelector('#newPlanForm').requestSubmit();
+  const savedPractice = await open('saved', 'practice-saved');
+  const loadPractice = savedPractice.querySelector('[data-load-plan="' + practiceId + '"]');
+  assert(loadPractice, 'practice plan was not archived');
+  loadPractice.click();
+  const reopenedPractice = await open('compare', 'practice-reopened');
+  assert(JSON.stringify(snapshot(reopenedPractice)) === JSON.stringify(practice),
+    'reopening the walkthrough changed the two costs or funding gaps');
+  // The next isolated workflow needs the initial setup without the two practice schools.
+  localStorage.setItem(currentKey, JSON.stringify(firstRun));
+  // Exercise search, selection, and persistence through the real controls.
+  const colleges = await open('colleges', 'lookup');
+  const appWindow = frame.contentWindow;
+  const adapter = appWindow.CollegeTabData;
+  const fictional = adapter.normalizeScorecardRow({
+    id: 999999, 'school.name': 'Fictional State College', 'school.state': 'CT',
+    'latest.cost.tuition.in_state': 17000
+  });
+  const pendingHistory = [];
+  appWindow.CollegeTabData = {
+    ...adapter,
+    searchInstitutions: async () => ({ results: [fictional], source: 'College Scorecard API' }),
+    fetchInstitutionHistory: record => new Promise(resolve => {
+      pendingHistory.push(value => resolve({ ...record, history: [{ ...record.costs, year: value }] }));
+    })
+  };
+  const searching = colleges.querySelector('#collegeSearchInput');
+  const search = async () => {
+    searching.value = fictional.identity.name;
+    searching.dispatchEvent(new Event('input', { bubbles: true }));
+    for (let tries = 0; tries < 20; tries++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const result = colleges.querySelector('[data-search-result]:not(:disabled)');
+      if (result && result.textContent.includes(fictional.identity.name)) return result;
+    }
+    throw Error('fictional college never appeared in search');
+  };
+  const readSchools = () => JSON.parse(localStorage.getItem(currentKey)).schools;
+  (await search()).click();
+  assert(readSchools()[0]?.unitId === fictional.unitId && pendingHistory.length === 1,
+    'adding the search result did not save the school');
+  const beforeRemoval = localStorage.getItem(currentKey);
+  colleges.querySelector('[data-remove-school]').click();
+  const removeDialog = colleges.querySelector('#removeCollegeDialog');
+  assert(removeDialog.open && localStorage.getItem(currentKey) === beforeRemoval,
+    'shortlist remove control changed the plan before confirmation');
+  removeDialog.querySelector('button[autofocus]').click();
+  assert(!removeDialog.open && localStorage.getItem(currentKey) === beforeRemoval, 'canceling removed the school');
+  colleges.querySelector('#removeSelectedCollege').click();
+  const removeStorage = colleges.defaultView.Storage.prototype;
+  const originalRemoveWrite = removeStorage.setItem;
+  removeStorage.setItem = function(key, value) {
+    if (key === currentKey) throw Error('simulated write failure');
+    return originalRemoveWrite.call(this, key, value);
+  };
+  try {
+    colleges.querySelector('#confirmRemoveCollege').click();
+    assert(removeDialog.open && !colleges.querySelector('#removeCollegeError').hidden &&
+      localStorage.getItem(currentKey) === beforeRemoval, 'a blocked removal did not preserve the school');
+  } finally {
+    removeStorage.setItem = originalRemoveWrite;
+  }
+  colleges.querySelector('#confirmRemoveCollege').click();
+  assert(!removeDialog.open, 'successful removal did not close the dialog');
+  assert(readSchools().length === 0, 'removing the school did not update the plan');
+  (await search()).click();
+  assert(pendingHistory.length === 2, 're-adding the school did not start a fresh history lookup');
+  pendingHistory[1](2024);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(readSchools()[0]?.record.history[0]?.year === 2024, 'active school did not receive its history');
+  pendingHistory[0](2010);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert(readSchools()[0]?.record.history[0]?.year === 2024, 'late history overwrote the re-added school');
+  const resumedColleges = await open('colleges', 'reload-lookup');
+  assert(resumedColleges.querySelector('#collegeCostForm') &&
+    readSchools()[0]?.record.history[0]?.year === 2024, 'reloaded plan did not preserve the selected school history');
+  // Discard only the synthetic setup before the separate comparison fixture.
+  localStorage.removeItem(currentKey);
+  localStorage.removeItem(savedKey);
+  const legacy = await openPage('auth.html?mode=signin');
+  assert(!legacy.querySelector('form, input[type="password"], input[type="email"]'), 'legacy entry still collects credentials');
+  assert(legacy.querySelector('a[href="app.html#saved"]'), 'legacy entry has no saved-plans link');
+
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, profile: { ...fixture.profile, startYear: '', yearsEnrolled: '' },
+    schools: [{ ...fixture.schools[0], cost: { ...fixture.schools[0].cost, years: '', growthRate: 3 } }],
+    compare: { aId: 'school-a', bId: '' }
+  }));
+  const noTimeline = await open('colleges', 'missing-timeline');
+  assert(noTimeline.querySelector('#costYears').value === '', 'unset duration looked like a one-year assumption');
+  noTimeline.querySelector('#costYears').value = '1';
+  noTimeline.querySelector('#costYears').dispatchEvent(new Event('change', { bubbles: true }));
+  assert(value(noTimeline, 'annualCostOutput') === '$40,000' &&
+    value(noTimeline, 'projectedCostOutput') === '—' &&
+    value(noTimeline, 'projectedCostNote').includes('start year'), 'missing start year fabricated a projected cost or hid the annual amount');
+  noTimeline.querySelector('a[data-route="compare"]').click();
+  assert(value(noTimeline, 'compareTotalCostA') === '—' && value(noTimeline, 'compareFundingGapA') === '—',
+    'Compare fabricated totals with a missing start year');
+
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, schools: [fixture.schools[0]], compare: { aId: 'school-a', bId: '' }
+  }));
+  let doc = await open('compare', 'one');
+  assert(schoolReady(doc, 'A').includes('MODEL READY'), schoolReady(doc, 'A'));
+  assert(schoolReady(doc, 'B').includes('SECOND MODEL OPTIONAL'), 'one finished school wrongly requires another');
+  assert(value(doc, 'compareDebtA') === '$0', 'no-loan plan did not show $0');
+
+  assert(value(doc, 'compareYearsA') === '1 year' && value(doc, 'compareYearsB') === '—' &&
+    doc.querySelector('#compareDurationNote').hidden, 'a one-school plan implied a second attendance period');
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, schools: [fixture.schools[0], { ...fixture.schools[1], cost: { ...fixture.schools[1].cost, years: '2' } }]
+  }));
+  const differentDurations = await open('compare', 'different-durations');
+  assert(value(differentDurations, 'compareYearsA') === '1 year' && value(differentDurations, 'compareYearsB') === '2 years' &&
+    value(differentDurations, 'compareTotalCostB') === '$58,000' && !differentDurations.querySelector('#compareDurationNote').hidden &&
+    differentDurations.querySelector('#compareMetrics').getAttribute('aria-describedby').includes('compareDurationNote'),
+    'programs of different lengths did not visibly distinguish their time periods and totals');
+  fits(differentDurations, 390, true);
+  localStorage.setItem(currentKey, JSON.stringify(fixture));
+  doc = await open('compare', 'two');
+  assert(doc.querySelector('#compareDurationNote').hidden, 'equal attendance lengths displayed the mismatch warning');
+  assert(schoolReady(doc, 'A').includes('MODEL READY'), schoolReady(doc, 'A'));
+  assert(schoolReady(doc, 'B').includes('MODEL READY'), schoolReady(doc, 'B'));
+  const expected = snapshot(doc);
+  assert(expected.text[0] === '$40,000' && expected.text[1] === '$29,000', 'incorrect projected prices: ' + expected.text.slice(0,2));
+  assert(expected.text.slice(10).join(',') === '$13,000,$19,000,$0,$6,000',
+    'side-by-side after-grant costs or funding gaps are incorrect');
+  assert(expected.text[2] === '$0' && Number(expected.text[3].replace(/[^0-9.]/g, '')) >= 6000,
+    'expected only the second school to need borrowing');
+  assert(Number(expected.text[7].replace(/[^0-9.]/g, '')) > 0, 'guided gap should include private debt');
+  for (const width of [320, 390, 760, 1200]) {
+    frame.style.width = width + 'px';
+    fits(doc, width, width <= 820);
+  }
+  frame.style.width = '390px';
+  doc = await open('compare', 'reload');
+  assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'routine reload changed comparison');
+
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'Disposable test plan';
+  doc.querySelector('#newPlanForm').requestSubmit();
+  assert(JSON.parse(localStorage.getItem(currentKey)).name === 'Disposable test plan', 'new plan not stored');
+  assert(JSON.parse(localStorage.getItem(savedKey)).some(plan => plan.id === id), 'previous plan not archived');
+
+  doc = await open('saved', 'saved');
+  const load = doc.querySelector('[data-load-plan="' + id + '"]');
+  assert(load, 'saved plan load control missing');
+  load.click();
+  assert(JSON.parse(localStorage.getItem(currentKey)).id === id, 'saved plan did not become current');
+  doc = await open('compare', 'reopened');
+  assert(JSON.stringify(snapshot(doc)) === JSON.stringify(expected), 'reopen changed metrics or fingerprints');
+  fits(doc, 390, true);
+  doc = await open('colleges', 'edit-cost');
+  const costForm = doc.querySelector('#collegeCostForm');
+  function edit(field, value) {
+    const input = costForm.elements[field];
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  edit('roomBoard', '1000');
+  edit('grantsScholarships', '28000');
+  doc.querySelector('a[data-route="compare"]').click();
+  assert(doc.querySelector('[data-view="compare"].is-active') &&
+    value(doc, 'compareTotalCostA') === '$41,000' && value(doc, 'compareDebtA') === '$0' &&
+    value(doc, 'compareTotalCostB') === '$29,000', 'new housing and aid inputs did not reach Compare correctly');
+  const costEdited = snapshot(doc);
+  doc = await open('compare', 'reload-edited-cost');
+  assert(JSON.stringify(snapshot(doc)) === JSON.stringify(costEdited), 'edited cost comparison changed on reload');
+  assert(costEdited.fingerprints[0] !== expected.fingerprints[0] &&
+    costEdited.fingerprints[1] === expected.fingerprints[1], 'cost edit changed the wrong school model');
+
+  doc = await open('projection', 'edit-shared');
+  const sharedForm = doc.querySelector('#projectionSharedForm');
+  sharedForm.elements.graduationAge.value = '24';
+  sharedForm.elements.targetAge.value = '45';
+  sharedForm.elements.filingStatus.value = 'married_joint';
+  sharedForm.requestSubmit();
+  const assumptions = JSON.parse(localStorage.getItem(currentKey)).projection;
+  assert(assumptions.graduationAge === 24 && assumptions.targetAge === 45 &&
+    assumptions.filingStatus === 'married_joint', 'age and filing edits were silently ignored');
+  doc = await open('compare', 'reload-edited-assumptions');
+  assert(snapshot(doc).fingerprints.every((fingerprint, index) =>
+    fingerprint !== costEdited.fingerprints[index] && fingerprint !== 'Model inputs required'),
+    'new shared assumptions did not reach both ready models');
+  doc = await open('budget', 'save-retry');
+  const budget = doc.querySelector('#budgetForm');
+  const planStore = frame.contentWindow.Storage.prototype;
+  const originalPlanWrite = planStore.setItem;
+  let blockWrites = true;
+  planStore.setItem = function(key, data) {
+    if (blockWrites && key === currentKey) throw Error('simulated storage failure');
+    return originalPlanWrite.call(this, key, data);
+  };
+  try {
+    const unchanged = localStorage.getItem(currentKey);
+    const unchangedArchive = localStorage.getItem(savedKey);
+    budget.elements.food.value = '410';
+    budget.requestSubmit();
+    assert(frame.contentWindow.location.hash === '#budget' &&
+      budget.elements.food.value === '410' && value(doc, 'toast').includes('Could not fully save your budget') &&
+      localStorage.getItem(currentKey) === unchanged && localStorage.getItem(savedKey) === unchangedArchive,
+      'failed current-plan budget write updated the archive or lost the pending edit');
+    blockWrites = false;
+    budget.requestSubmit();
+    const storedBudget = localStorage.getItem(currentKey);
+    assert(frame.contentWindow.location.hash === '#savings' && JSON.parse(storedBudget).schools[0].scenario.budget.food === 410,
+      'retry did not save the edited budget');
+    const savings = doc.querySelector('#savingsForm');
+    savings.elements.startingCash.value = '1200';
+    blockWrites = true;
+    savings.requestSubmit();
+    assert(frame.contentWindow.location.hash === '#savings' &&
+      savings.elements.startingCash.value === '1200' && value(doc, 'toast').includes('Could not fully save your savings') &&
+      localStorage.getItem(currentKey) === storedBudget, 'failed savings write did not leave the edit available to retry');
+    blockWrites = false;
+    savings.requestSubmit();
+    assert(frame.contentWindow.location.hash === '#compare' &&
+      JSON.parse(localStorage.getItem(currentKey)).projection.startingCash === 1200, 'retry did not save the edited savings');
+  } finally {
+    planStore.setItem = originalPlanWrite;
+  }
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'Disposable current plan';
+  doc.querySelector('#newPlanForm').requestSubmit();
+  doc = await open('saved', 'delete-retry');
+  const deleteTarget = '[data-delete-plan="' + id + '"]';
+  const currentBeforeDelete = localStorage.getItem(currentKey);
+  const savedBeforeDelete = localStorage.getItem(savedKey);
+  assert(doc.querySelector(deleteTarget), 'archived fixture not available to delete');
+  doc.querySelector(deleteTarget).click();
+  const deleteDialog = doc.querySelector('#deletePlanDialog');
+  const storagePrototype = frame.contentWindow.Storage.prototype;
+  const originalSetItem = storagePrototype.setItem;
+  storagePrototype.setItem = function(key, item) {
+    if (key === savedKey) throw Error('simulated write failure');
+    return originalSetItem.call(this, key, item);
+  };
+  try {
+    doc.querySelector('#confirmDeletePlan').click();
+    assert(deleteDialog.open && !doc.querySelector('#deletePlanError').hidden &&
+      doc.querySelector(deleteTarget) && localStorage.getItem(savedKey) === savedBeforeDelete &&
+      localStorage.getItem(currentKey) === currentBeforeDelete, 'blocked deletion did not preserve the plan and the retry dialog');
+  } finally {
+    storagePrototype.setItem = originalSetItem;
+  }
+  doc.querySelector('#confirmDeletePlan').click();
+  assert(!deleteDialog.open && !doc.querySelector(deleteTarget) &&
+    !JSON.parse(localStorage.getItem(savedKey)).some(plan => plan.id === id) &&
+    localStorage.getItem(currentKey) === currentBeforeDelete, 'successful retry removed the wrong plan or failed to persist');
+  // Two same-origin pages simulate tabs in a single, isolated test profile.
+  const second = document.createElement('iframe');
+  second.title = 'Second CollegeTab tab';
+  const secondLoaded = new Promise(resolve => second.addEventListener('load', resolve, { once: true }));
+  second.src = '../app.html?smoke=second-tab#saved';
+  document.body.appendChild(second);
+  await secondLoaded;
+  const otherTab = second.contentDocument;
+  const notice = doc.querySelector('#planStorageNotice');
+  assert(notice.hidden, 'the warning showed before another tab changed the plan');
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'Unsaved older-tab name';
+  otherTab.querySelector('[data-new-plan]').click();
+  otherTab.querySelector('#newPlanNameInput').value = 'Newer saved plan';
+  otherTab.querySelector('#newPlanForm').requestSubmit();
+  const newerCurrent = localStorage.getItem(currentKey);
+  const newerArchive = localStorage.getItem(savedKey);
+  assert(JSON.parse(newerCurrent).name === 'Newer saved plan', 'the other tab did not save');
+  // Write immediately, before the event can arrive, to verify the synchronous guard.
+  doc.querySelector('#newPlanForm').requestSubmit();
+  assert(!notice.hidden && notice.textContent.includes('Saving is paused') &&
+    doc.querySelector('#newPlanNameInput').value === 'Unsaved older-tab name' &&
+    doc.querySelector('#newPlanDialog').open &&
+    localStorage.getItem(currentKey) === newerCurrent && localStorage.getItem(savedKey) === newerArchive,
+    'stale tab overwrote current or archived plans, or discarded its unsaved input');
+
+  doc = await open('saved', 'refresh-shared-plans');
+  const archivedPrior = JSON.parse(currentBeforeDelete).id;
+  assert(doc.querySelector('#planStorageNotice').hidden &&
+    doc.querySelector('[data-delete-plan="' + archivedPrior + '"]'),
+    'refresh did not load the latest archived plans into an editable view');
+  otherTab.querySelector('[data-delete-plan="' + archivedPrior + '"]').click();
+  otherTab.querySelector('#confirmDeletePlan').click();
+  const archiveAfterOtherDelete = localStorage.getItem(savedKey);
+  assert(localStorage.getItem(currentKey) === newerCurrent &&
+    !JSON.parse(archiveAfterOtherDelete).some(plan => plan.id === archivedPrior),
+    'other tab did not make an archive-only change');
+  for (let i = 0; i < 20 && doc.querySelector('#planStorageNotice').hidden; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert(!doc.querySelector('#planStorageNotice').hidden, 'archive-only storage event did not warn the other tab');
+  doc.querySelector('[data-load-plan="' + archivedPrior + '"]').click();
+  assert(localStorage.getItem(currentKey) === newerCurrent &&
+    localStorage.getItem(savedKey) === archiveAfterOtherDelete,
+    'an older tab resurrected an archived plan after deletion');
+  // The 21st stored plan must not silently drop the oldest record.
+  const olderPlans = Array.from({ length: 20 }, (_, index) => ({
+    ...fixture, id: 'archived-fixture-' + index, name: 'Archived practice plan ' + index
+  }));
+  localStorage.setItem(savedKey, JSON.stringify(olderPlans));
+  doc = await open('saved', 'full-archive');
+  const beforeArchive = localStorage.getItem(savedKey);
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'After full archive';
+  const archiveStorage = frame.contentWindow.Storage.prototype;
+  const originalArchiveWrite = archiveStorage.setItem;
+  archiveStorage.setItem = function(key, item) {
+    if (key === savedKey) throw new frame.contentWindow.DOMException('Simulated browser storage limit', 'QuotaExceededError');
+    return originalArchiveWrite.call(this, key, item);
+  };
+  try {
+    doc.querySelector('#newPlanForm').requestSubmit();
+    assert(doc.querySelector('#newPlanDialog').open && localStorage.getItem(currentKey) === newerCurrent &&
+      localStorage.getItem(savedKey) === beforeArchive, 'a full browser store dropped a plan or replaced the active one');
+  } finally {
+    archiveStorage.setItem = originalArchiveWrite;
+  }
+  doc.querySelector('#newPlanForm').requestSubmit();
+  assert(JSON.parse(localStorage.getItem(currentKey)).name === 'After full archive' &&
+    JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
+      [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
+    'archiving another plan did not retain all 20 existing records');
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, invalid-input protection, and combined tuition';
+  result.dataset.test = 'passed';
+})().catch(error => {
+  result.textContent = 'FAIL: ' + error.message;
+  result.dataset.test = 'failed';
+});
+</script>

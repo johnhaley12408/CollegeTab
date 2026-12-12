@@ -28,6 +28,14 @@ if loan_pos>=0 and engine_pos>=0 and loan_pos>engine_pos: errors.append('loan en
 if engine_pos>=0 and app_pos>=0 and engine_pos>app_pos: errors.append('financial engine must load before app.js')
 appjs=(root/'app.js').read_text()
 css=(root/'app.css').read_text()
+mobile_rules=css.split('@media (max-width: 820px) {',1)[1].split('@media (max-width: 520px)',1)[0]
+if '.compare-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }' not in mobile_rules:
+    errors.append('small-screen comparison must keep both school values in two shrinkable columns')
+if '.compare-row > span { grid-column: 1 / -1; }' not in mobile_rules:
+    errors.append('small-screen comparison must give each metric label the full row')
+if '.compare-row { min-width:' in mobile_rules:
+    errors.append('small-screen comparison must not require a minimum row width')
+
 for forbidden in ['socialSecurityRate: 0.062','standardDeduction: {','function federalIncomeTax(','function repaymentSchedule(','Math.pow(1 + career.salaryGrowthRate']:
     if forbidden in appjs: errors.append(f'financial math leaked into UI: {forbidden}')
 if 'CollegeTabLoanEngine' not in appjs: errors.append('UI does not consume dedicated loan engine')
@@ -43,6 +51,12 @@ if "updateSimpleLoanControls(form, { borrowingRequired: false })" not in appjs:
 loan_head_rule=css.split('.loan-planner__head {',1)[1].split('}',1)[0] if '.loan-planner__head {' in css else ''
 if 'grid-template-columns: minmax(0,1fr);' not in loan_head_rule:
     errors.append('financing heading and help copy must stack inside the half-width scenario panel')
+loan_enrollment_help=soup.find(id='loanEnrollmentHelp')
+dependency_picker=soup.find('select', attrs={'name':'dependencyStatus'})
+if not loan_enrollment_help or 'full-time federal Direct Loan limits' not in loan_enrollment_help.get_text() or 'Custom annual mix' not in loan_enrollment_help.get_text():
+    errors.append('guided loan setup must disclose full-time assumptions and provide a custom alternative')
+if not dependency_picker or dependency_picker.get('aria-describedby') != 'loanEnrollmentHelp':
+    errors.append('dependency picker must be linked to the loan enrollment note')
 advanced=soup.find(id='loanAdvancedDetails')
 for advanced_id in ['loanPlanTable','loanRateTable','resetLoanPlanButton']:
     if not advanced or not advanced.find(id=advanced_id): errors.append(f'advanced loan control escaped disclosure: #{advanced_id}')
@@ -51,7 +65,7 @@ if 'Finish financing:' not in appjs: errors.append('incomplete financing must bl
 
 if "const compareDone = plan.schools.some(school => calculateScenarioForSchool(school).result?.ready);" not in appjs:
     errors.append('one complete model must mark the review step complete')
-for required_copy in ['SECOND MODEL OPTIONAL', 'Your completed model does not need more input.', 'COMPLETE ONE MODEL TO REVIEW YOUR PLAN.']:
+for required_copy in ['SECOND MODEL OPTIONAL', 'Your completed model does not need more input.', 'COMPARE COSTS AS YOU GO.']:
     if required_copy not in appjs: errors.append(f'compare readiness copy missing: {required_copy}')
 if 'COMPLETE BOTH MODELS TO SEE THE LONG-RANGE DIFFERENCE.' in appjs:
     errors.append('compare view still mislabels an optional second model as required setup')

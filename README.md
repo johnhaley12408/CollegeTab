@@ -8,10 +8,18 @@ Serve the folder rather than opening it only as a `file://` URL so browser data/
 
 ```bash
 cd collegetab
-python -m http.server 8080
+python -m http.server 8080 --bind 127.0.0.1
 ```
 
-Then open `http://localhost:8080/`.
+Then open `http://127.0.0.1:8080/`. Select **Build your plan** to complete setup without signing in, or **Saved plans** to pick up from the same browser and site address. Use fictional figures for testing. Clearing this site's browser data removes local plans. When another tab changes a plan, the older tab pauses saves until refreshed. Note any unsaved edits before refreshing. If the browser cannot archive your current plan, it stays open; CollegeTab does not delete another plan to make room.
+
+## Browser smoke test
+
+With Python 3 and Chrome or Chromium installed, run `python tests/run-browser-smoke.py`. The runner uses a fresh browser profile and synthetic schools. It exercises setup, comparison at four widths, and reopening a saved plan. On a physical phone, also check that both Compare columns stay visible and that the saved comparison survives a refresh; desktop Chromium coverage is not a Safari test.
+
+The [10-minute tester walkthrough](QA_BETA.md) checks the real decision on a physical phone using fictional offers.
+
+The optional WebKit run uses [Playwright](https://playwright.dev/python/docs/browsers). Install `playwright==1.58.0` in a test environment, run `python -m playwright install webkit`, then run `python tests/run-webkit-smoke.py`. This checks the engine in an isolated profile, not a physical iPhone or Safari.
 
 ## Main files
 
@@ -33,7 +41,15 @@ Then open `http://localhost:8080/`.
 
 ## Nationwide IPEDS directory
 
-The repository intentionally does not label a stale demo list as “all U.S. colleges.” Build the canonical institution universe from the official IPEDS Directory/HD CSV:
+CollegeTab uses the live Scorecard search first. When live search fails and no matching cached result exists, the bundled [IPEDS HD2025 directory](https://nces.ed.gov/ipeds/datacenter/DataFiles.aspx?year=2025&surveyNumber=1) supplies school identities only. It does not contain tuition, fees, or cost history; use the school's own cost figures if enrichment is unavailable. Regenerate the fallback from the official UTF-8 HD2025 CSV with:
+
+```bash
+node scripts/build-ipeds-directory.mjs --input /path/to/hd2025.csv --survey-year 2025 \
+  --source-url https://nces.ed.gov/ipeds/complete-data-files/HD2025.zip \
+  --compact --out data/ipeds-2025-identity.json
+```
+
+For a custom full canonical directory rather than the bundled fallback:
 
 ```bash
 node scripts/build-ipeds-directory.mjs \

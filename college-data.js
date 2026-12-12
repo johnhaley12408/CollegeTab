@@ -10,6 +10,22 @@
   const STORE_NAME = 'institutions';
   const HISTORY_YEARS = Array.from({ length: 11 }, (_, index) => 2015 + index);
   let directoryPromise = null;
+  let fallbackDirectoryPromise = null;
+  let retryScorecardAt = 0;
+
+  // Federal institution IDs with evidence of a change in reporting continuity.
+  const COST_HISTORY_BREAKS = Object.freeze({
+    '118888': Object.freeze({
+      firstComparableYear: 2023,
+      note: 'This ID includes a predecessor institution. Earlier reported costs are excluded from the current forecast.',
+      sourceUrl: 'https://nces.ed.gov/ipeds/institution-profile/118888'
+    })
+  });
+
+  function costHistoryBoundary(unitId) {
+    const key = String(unitId || '');
+    return Object.hasOwn(COST_HISTORY_BREAKS, key) ? COST_HISTORY_BREAKS[key] : null;
+  }
 
   const OWNERSHIP = {
     1: 'Public',
@@ -253,6 +269,30 @@
       .map(item => item.record);
   }
 
+  function loadBundledDirectory() {
+    if (!fallbackDirectoryPromise) {
+      fallbackDirectoryPromise = fetchJson('data/ipeds-2025-identity.json', { timeoutMs: 5000 })
+        .then(payload => {
+          if (payload?.format !== 'ipeds-identity-v1' || !Array.isArray(payload.rows)) {
+            throw new Error('Bundled IPEDS directory is invalid.');
+          }
+          const identitySource = { ...payload.source, variables: ['INSTNM', 'CITY', 'STABBR', 'CONTROL', 'WEBADDR', 'NPCURL'] };
+          return {
+            source: payload.source,
+            institutions: payload.rows.map(([unitId, name, city, state, ownershipCode, schoolUrl, netPriceCalculatorUrl, ope8Id]) => ({
+              schemaVersion: 1, canonicalId: `ipeds:${unitId}`, unitId,
+              identifiers: { ipedsUnitId: unitId, ope8Id, ope6Id: ope8Id.slice(0, 6) },
+              identity: { name, city, state, ownershipCode, ownership: OWNERSHIP[ownershipCode] || 'Unknown', schoolUrl, netPriceCalculatorUrl, predominantDegreeCode: null },
+              costs: {}, history: [],
+              provenance: { canonicalKey: { value: unitId, source: { ...payload.source, variable: 'UNITID' } }, identity: identitySource }
+            }))
+          };
+        })
+        .catch(error => { fallbackDirectoryPromise = null; throw error; });
+    }
+    return fallbackDirectoryPromise;
+  }
+
   async function fetchInstitutionByUnitId(unitId) {
     const cleanId = String(unitId || '').replace(/\D/g, '');
     if (!cleanId) return null;
@@ -279,12 +319,27 @@
     return `${API_BASE}?${params}`;
   }
 
+  function scorecardRetryTime(value, now) {
+    const retryAfter = String(value || '').trim();
+    const retryAt = /^\d+$/.test(retryAfter)
+      ? now + Number(retryAfter) * 1000
+      : Date.parse(retryAfter);
+    return Number.isFinite(retryAt) && retryAt >= now ? retryAt : now + 60_000;
+  }
+
   async function fetchJson(url, { timeoutMs = 9000 } = {}) {
+    const isScorecard = String(url).startsWith(API_BASE + '?');
+    if (isScorecard && Date.now() < retryScorecardAt) {
+      throw new Error('College Scorecard is temporarily rate limited (429).');
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
       if (!response.ok) {
+        if (isScorecard && response.status === 429) {
+          retryScorecardAt = Math.max(retryScorecardAt, scorecardRetryTime(response.headers?.get?.('Retry-After'), Date.now()));
+        }
         const detail = await response.text().catch(() => '');
         throw new Error(`College Scorecard request failed (${response.status}). ${detail}`.trim());
       }
@@ -384,7 +439,14 @@
       if (cached.length) {
         return { results: cached, source: 'local cache', total: cached.length, error, releaseDate: DATASET_RELEASE_DATE };
       }
-      throw error;
+      try {
+        const directory = await loadBundledDirectory();
+        const results = searchDirectoryPayload(directory, clean, limit);
+        return { results, source: 'bundled IPEDS directory', total: results.length,
+          directorySurveyYear: directory.source?.surveyYear || '', error };
+      } catch {
+        throw error;
+      }
     }
   }
 
@@ -499,6 +561,7 @@
     DATASET_RELEASE_DATE,
     BASE_COST_YEAR,
     canonicalSchema,
+    costHistoryBoundary,
     loadCanonicalDirectory,
     searchInstitutions,
     fetchInstitutionByUnitId,

@@ -100,6 +100,7 @@ body.app-page {
   top: 0;
   z-index: 30;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   min-height: 84px;
@@ -116,6 +117,7 @@ body.app-page {
 .save-status.is-saving i { background: var(--fl-coral); }
 .save-status.is-error { color: var(--fl-danger); }
 .save-status.is-error i { background: var(--fl-danger); }
+.plan-storage-notice { flex: 0 0 100%; margin: 8px 0 0; padding: 8px 10px; color: #7a2020; background: #fff0e9; border-left: 3px solid #a33d30; font-size: 13px; line-height: 1.35; }
 .profile-button { width: 38px; height: 38px; display: grid; place-items: center; background: var(--fl-blue); color: white; font: 500 9px var(--fl-font-mono); cursor: pointer; }
 
 .workspace-views { padding: 0 38px 60px; }
@@ -254,6 +256,7 @@ body.app-page {
 .compare-picker .fl-select:disabled { opacity: .48; cursor: not-allowed; }
 .compare-vs { align-self: center; padding-bottom: 13px; color: var(--fl-muted); font-size: 9px; }
 
+.compare-duration-note { margin: 0; padding: 10px 16px; background: #f2e1a8; color: #322709; font-size: 13px; line-height: 1.5; }
 .compare-shell { background: var(--fl-ink); color: var(--fl-cream); padding: 24px; }
 .compare-row { display: grid; grid-template-columns: minmax(200px,.8fr) 1fr 1fr; gap: 1px; background: rgba(255,255,255,.13); border-bottom: 1px solid rgba(255,255,255,.08); }
 .compare-row > * { min-height: 67px; display: flex; align-items: center; padding: 18px; background: var(--fl-ink); }
@@ -380,10 +383,19 @@ body.app-page {
   .priority-grid { grid-template-columns: 1fr; }
   .school-empty { grid-template-columns: 1fr; padding: 28px; }
   .school-empty .empty-graphic { min-height: 150px; }
-  .compare-picker { grid-template-columns: 1fr; gap: 12px; }
+  [data-view="compare"] .view-heading { grid-template-columns: minmax(0,1fr); }
+  [data-view="compare"] .view-heading h2 { overflow-wrap: anywhere; }
+  .compare-picker { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .compare-picker .fl-select { min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; }
   .compare-vs { display: none; }
-  .compare-shell { overflow-x: auto; }
-  .compare-row { min-width: 700px; }
+  .compare-shell { padding: 12px; }
+  .compare-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .compare-row > * { min-width: 0; min-height: 0; padding: 10px 12px; overflow-wrap: anywhere; }
+  .compare-row > span { grid-column: 1 / -1; }
+  .compare-row > strong { display: block; font-size: clamp(14px, 3vw, 19px); }
+  .compare-row--head > div { min-height: 60px; }
+  .compare-row--head b { font-size: clamp(16px, 4vw, 24px); }
+  .compare-row--result > strong { font-size: clamp(16px, 3.5vw, 24px); }
   .compare-foot { align-items: flex-start; flex-direction: column; }
   .model-map { grid-template-columns: 1fr; }
   .model-module { min-height: 260px; }
@@ -651,6 +663,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   background: transparent;
   font: 600 17px var(--fl-font-mono);
 }
+.cost-editor input[aria-invalid="true"] { outline: 2px solid #a33d30; outline-offset: 2px; }
 .money-input input::placeholder, .percent-input input::placeholder { color: #aaa59d; font: 500 9px var(--fl-font-mono); }
 .percent-input span { white-space: nowrap; color: var(--fl-muted); font: 500 9px var(--fl-font-mono); }
 .cost-split-grid {
@@ -665,6 +678,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   padding: 22px;
   background: rgba(255,250,240,.72);
 }
+.cost-input-card--wide { grid-column: 1 / -1; }
 .cost-input-card small, .cost-aid-band small, .growth-band label small {
   display: block;
   margin-top: 9px;
@@ -912,9 +926,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 }
 
 @media (max-width: 820px) {
-  .scenario-verdict { grid-template-columns: 1fr; gap: 10px; }
+  .scenario-verdict { grid-template-columns: minmax(0,1fr); gap: 10px; overflow-wrap: anywhere; }
   .scenario-verdict > small { grid-column: 1; }
-  .scenario-readiness-grid { grid-template-columns: 1fr; }
+  .scenario-readiness-grid { grid-template-columns: minmax(0,1fr); }
+  .scenario-readiness { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; overflow-wrap: anywhere; }
   .projection-school-bar { grid-template-columns: 1fr; align-items: stretch; }
   .assumption-panel { padding: 22px; }
   .assumption-fields { grid-template-columns: 1fr; }
