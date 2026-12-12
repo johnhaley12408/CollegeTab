@@ -425,9 +425,9 @@ function archivePlan(planToArchive) {
   const nextSavedPlans = savedPlans.slice();
   if (existingIndex >= 0) nextSavedPlans[existingIndex] = snapshot;
   else nextSavedPlans.unshift(snapshot);
-  const limitedPlans = nextSavedPlans.slice(0, 20);
-  if (!writeStorage(SAVED_PLANS_KEY, limitedPlans)) return false;
-  savedPlans = limitedPlans;
+  // Never discard another plan to make room for this save.
+  if (!writeStorage(SAVED_PLANS_KEY, nextSavedPlans)) return false;
+  savedPlans = nextSavedPlans;
   return true;
 }
 
@@ -453,7 +453,7 @@ function persistPlan({ archive = false } = {}) {
   ensureCompareSelection();
   plan.updatedAt = nowIso();
   const currentSaved = writeStorage(CURRENT_PLAN_KEY, plan);
-  const archiveSaved = archive ? archivePlan(plan) : true;
+  const archiveSaved = !archive || (currentSaved && archivePlan(plan));
   renderAll();
   const saved = currentSaved && archiveSaved;
   if (saved) markSaved();
@@ -2203,7 +2203,7 @@ $('#collegeCostForm')?.addEventListener('input', event => {
   costPersistTimer = setTimeout(() => {
     plan.updatedAt = nowIso();
     const currentSaved = writeStorage(CURRENT_PLAN_KEY, plan);
-    const archiveSaved = archivePlan(plan);
+    const archiveSaved = currentSaved && archivePlan(plan);
     if (currentSaved && archiveSaved) markSaved(); else markSaveFailed();
     renderSchoolList();
   }, 450);

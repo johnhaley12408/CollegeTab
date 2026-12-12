@@ -8,10 +8,10 @@ Serve the folder rather than opening it only as a `file://` URL so browser data/
 
 ```bash
 cd collegetab
-python -m http.server 8080
+python -m http.server 8080 --bind 127.0.0.1
 ```
 
-Then open `http://localhost:8080/`. Select **Build your plan** to complete setup without signing in, or **Saved plans** to pick up from the same browser and site address. Use fictional figures for testing. Clearing this site's browser data removes local plans.
+Then open `http://127.0.0.1:8080/`. Select **Build your plan** to complete setup without signing in, or **Saved plans** to pick up from the same browser and site address. Use fictional figures for testing. Clearing this site's browser data removes local plans. When another tab changes a plan, the older tab pauses saves until refreshed. Note any unsaved edits before refreshing. If the browser cannot archive your current plan, it stays open; CollegeTab does not delete another plan to make room.
 
 ## Browser smoke test
 

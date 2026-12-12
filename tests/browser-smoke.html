@@ -420,16 +420,18 @@ function snapshot(doc) {
   const originalPlanWrite = planStore.setItem;
   let blockWrites = true;
   planStore.setItem = function(key, data) {
-    if (blockWrites && (key === currentKey || key === savedKey)) throw Error('simulated storage failure');
+    if (blockWrites && key === currentKey) throw Error('simulated storage failure');
     return originalPlanWrite.call(this, key, data);
   };
   try {
     const unchanged = localStorage.getItem(currentKey);
+    const unchangedArchive = localStorage.getItem(savedKey);
     budget.elements.food.value = '410';
     budget.requestSubmit();
     assert(frame.contentWindow.location.hash === '#budget' &&
       budget.elements.food.value === '410' && value(doc, 'toast').includes('Could not fully save your budget') &&
-      localStorage.getItem(currentKey) === unchanged, 'failed budget save did not leave the edit available to retry');
+      localStorage.getItem(currentKey) === unchanged && localStorage.getItem(savedKey) === unchangedArchive,
+      'failed current-plan budget write updated the archive or lost the pending edit');
     blockWrites = false;
     budget.requestSubmit();
     const storedBudget = localStorage.getItem(currentKey);
@@ -522,7 +524,34 @@ function snapshot(doc) {
   assert(localStorage.getItem(currentKey) === newerCurrent &&
     localStorage.getItem(savedKey) === archiveAfterOtherDelete,
     'an older tab resurrected an archived plan after deletion');
-  result.textContent = 'PASS: two-offer walkthrough, edited costs, phone comparison, deletion retry, and two-tab save protection';
+  // The 21st stored plan must not silently drop the oldest record.
+  const olderPlans = Array.from({ length: 20 }, (_, index) => ({
+    ...fixture, id: 'archived-fixture-' + index, name: 'Archived practice plan ' + index
+  }));
+  localStorage.setItem(savedKey, JSON.stringify(olderPlans));
+  doc = await open('saved', 'full-archive');
+  const beforeArchive = localStorage.getItem(savedKey);
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'After full archive';
+  const archiveStorage = frame.contentWindow.Storage.prototype;
+  const originalArchiveWrite = archiveStorage.setItem;
+  archiveStorage.setItem = function(key, item) {
+    if (key === savedKey) throw new frame.contentWindow.DOMException('Simulated browser storage limit', 'QuotaExceededError');
+    return originalArchiveWrite.call(this, key, item);
+  };
+  try {
+    doc.querySelector('#newPlanForm').requestSubmit();
+    assert(doc.querySelector('#newPlanDialog').open && localStorage.getItem(currentKey) === newerCurrent &&
+      localStorage.getItem(savedKey) === beforeArchive, 'a full browser store dropped a plan or replaced the active one');
+  } finally {
+    archiveStorage.setItem = originalArchiveWrite;
+  }
+  doc.querySelector('#newPlanForm').requestSubmit();
+  assert(JSON.parse(localStorage.getItem(currentKey)).name === 'After full archive' &&
+    JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
+      [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
+    'archiving another plan did not retain all 20 existing records');
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, and archive retention';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

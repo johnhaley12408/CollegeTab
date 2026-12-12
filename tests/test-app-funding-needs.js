@@ -66,8 +66,7 @@ const olderActive = { id: 'active', schools: ['A'] };
 const savedTarget = { id: 'target', schools: ['C'], compare: { aId: 'C', bId: '' } };
 const freshTarget = { id: 'fresh', schools: [] };
 
-function exerciseSwitch(target, failKey, initial = active) {
-  const initialArchive = [olderActive, savedTarget];
+function exerciseSwitch(target, failKey, initial = active, initialArchive = [olderActive, savedTarget]) {
   const disk = { current: JSON.stringify(initial), archive: JSON.stringify(initialArchive) };
   const writes = [];
   const notices = [];
@@ -112,6 +111,13 @@ for (const target of [savedTarget, freshTarget]) {
 const empty = exerciseSwitch(savedTarget, 'archive', { id: 'blank', schools: [] });
 assert.strictEqual(empty.switched, true);
 assert.deepStrictEqual(empty.writes, ['current']);
+const fullArchive = Array.from({ length: 20 }, (_, index) => ({
+  id: 'existing-' + index, schools: ['S' + index]
+}));
+const full = exerciseSwitch(freshTarget, undefined, active, fullArchive);
+assert.strictEqual(full.switched, true);
+assert.deepStrictEqual(JSON.parse(full.disk.archive), [active, ...fullArchive],
+  'archiving another plan must not silently discard an existing plan');
 console.log('PASS test-local-plan-switch');
 
 const LoanEngine = require('../loan-engine.js');
