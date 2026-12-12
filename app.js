@@ -755,9 +755,10 @@ function calculateSchoolModel(school) {
   const afterGrants = projectedCost != null && grantsAnnual != null
     ? projectUpfrontCollegeCosts(financingInputs, 0)?.totalBorrowedPrincipal ?? null
     : null;
-  const borrowing = projectedCost != null && fundingInputsComplete
-    ? projectUpfrontCollegeCosts(financingInputs)?.totalBorrowedPrincipal ?? null
+  const upfrontFinancing = projectedCost != null && fundingInputsComplete
+    ? projectUpfrontCollegeCosts(financingInputs)
     : null;
+  const borrowing = upfrontFinancing?.totalBorrowedPrincipal ?? null;
   return {
     source,
     splitTuition,
@@ -776,6 +777,7 @@ function calculateSchoolModel(school) {
     afterGrants,
     funding,
     borrowing,
+    annualFunding: upfrontFinancing?.rows || [],
     grantsAnnual,
     familyAnnual,
     fundingInputsComplete,
@@ -870,6 +872,27 @@ function renderSourceLedger(school, model) {
     </div>`).join('');
 }
 
+function renderAnnualFunding(model) {
+  const note = $('#annualFundingNote');
+  const body = $('#annualFundingYears');
+  if (!note || !body) return;
+  const rows = model.annualFunding;
+  body.hidden = !rows.length;
+  note.textContent = rows.length
+    ? 'Only funding used toward each year’s costs is shown. The gap is before loan fees and interest.'
+    : 'Complete the cost projection and enter annual grants and family contribution to see the breakdown. Enter $0 when none is expected.';
+  body.innerHTML = rows.map(row => `
+    <li class="annual-funding-year">
+      <strong>Year ${row.academicYearIndex} · ${row.calendarStartYear}–${String(row.calendarStartYear + 1).slice(-2)}</strong>
+      <dl>
+        <div><dt>Projected cost</dt><dd>${formatMoneyOrDash(row.cost)}</dd></div>
+        <div><dt>Grants applied</dt><dd>${formatMoneyOrDash(row.grants)}</dd></div>
+        <div><dt>Family contribution applied</dt><dd>${formatMoneyOrDash(row.familyContribution)}</dd></div>
+        <div class="annual-funding-gap"><dt>Funding gap</dt><dd>${formatMoneyOrDash(row.borrowedPrincipal)}</dd></div>
+      </dl>
+    </li>`).join('');
+}
+
 function renderCostOutputs(school = plan.schools.find(item => item.id === selectedSchoolId)) {
   if (!school) return;
   const model = calculateSchoolModel(school);
@@ -898,6 +921,7 @@ function renderCostOutputs(school = plan.schools.find(item => item.id === select
     ].filter(Boolean).join(' and ');
     $('#borrowingNote').textContent = `Enter ${missing}. Enter $0 if none.`;
   } else $('#borrowingNote').textContent = 'Adds each year’s uncovered costs, before loan fees and interest. Unused funding does not carry into later years.';
+  renderAnnualFunding(model);
   renderSourceLedger(school, model);
 }
 

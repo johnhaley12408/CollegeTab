@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="design-system.css" />
-  <link rel="stylesheet" href="app.css?v=20261212.3" />
+  <link rel="stylesheet" href="app.css?v=20261212.4" />
 </head>
 <body class="app-page">
   <div class="app-field" aria-hidden="true"></div>
@@ -352,6 +352,12 @@
             <article class="cost-output cost-output--lime"><span class="fl-mono">Grants + family funding</span><strong id="fundingOutput">—</strong><small id="fundingNote">Enter both values explicitly; use $0 when none is expected.</small></article>
             <article class="cost-output cost-output--coral"><span class="fl-mono">Borrowing requirement</span><strong id="borrowingOutput">—</strong><small id="borrowingNote">Funding gap before loan interest or repayment modeling.</small></article>
           </div>
+
+          <details class="source-ledger annual-funding" id="annualFundingDetails">
+            <summary><span class="fl-mono">Cost breakdown</span><strong>SEE COSTS AND AID BY YEAR →</strong></summary>
+            <p class="annual-funding-note" id="annualFundingNote">Complete the cost projection and enter annual funding to see the breakdown.</p>
+            <ol class="annual-funding-years" id="annualFundingYears" hidden></ol>
+          </details>
 
           <details class="source-ledger" id="sourceLedger">
             <summary><span class="fl-mono">Source ledger</span><strong>SHOW WHERE EVERY FEDERAL NUMBER CAME FROM →</strong></summary>

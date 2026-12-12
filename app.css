@@ -740,6 +740,15 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 .source-ledger summary strong { font-size: 10px; }
 .source-ledger[open] summary strong { color: var(--fl-blue); }
 .source-ledger-body { display: grid; padding-bottom: 18px; }
+.annual-funding-note { margin: 0 0 12px; color: var(--fl-muted); font-size: 12px; line-height: 1.5; }
+.annual-funding-years { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; }
+.annual-funding-years[hidden] { display: none; }
+.annual-funding-year { min-width: 0; padding: 14px; color: var(--fl-ink); background: #fffbef; border: 1px solid rgba(23,23,23,.18); }
+.annual-funding-year dl { margin: 8px 0 0; }
+.annual-funding-year dl > div { display: flex; justify-content: space-between; gap: 8px; padding-block: 5px; font-size: 12px; }
+.annual-funding-year dd { margin: 0; color: var(--fl-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.annual-funding-gap { border-top: 1px solid rgba(23,23,23,.18); font-weight: 700; }
+
 .source-row {
   display: grid;
   grid-template-columns: 160px minmax(180px,.65fr) 1fr auto;

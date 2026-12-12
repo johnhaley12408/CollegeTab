@@ -226,6 +226,9 @@ function snapshot(doc) {
     'complete manual costs still looked like missing source data');
   assert(value(fallbackPage, 'borrowingNote').includes('annual family contribution'),
     'an already complete cost projection did not name the missing family contribution');
+  assert(fallbackPage.querySelector('#annualFundingYears').hidden &&
+    fallbackPage.querySelector('#annualFundingYears').children.length === 0,
+    'the yearly breakdown showed estimates before annual funding was known');
   const costsBeforeInvalid = localStorage.getItem(currentKey);
   enterBackupCost('roomBoard', 150001);
   assert(backupCostForm.elements.roomBoard.getAttribute('aria-invalid') === 'true' &&
@@ -426,6 +429,17 @@ function snapshot(doc) {
   assert(value(aidPreview, 'fundingOutput') === '$42,000' && value(aidPreview, 'borrowingOutput') === '$1,000' &&
     value(aidPreview, 'borrowingNote').includes('does not carry'),
     'college cost hid a year-two shortfall by counting unused year-one aid');
+  const annual = aidPreview.querySelector('#annualFundingDetails');
+  assert(!annual.open, 'the optional breakdown should not crowd the initial screen');
+  annual.querySelector('summary').click();
+  const yearRows = [...annual.querySelectorAll('.annual-funding-year')];
+  const yearlyValues = yearRows.map(row => [...row.querySelectorAll('dd')].map(cell => cell.textContent));
+  assert(annual.open && JSON.stringify(yearlyValues) === JSON.stringify([
+    ['$20,000', '$20,000', '$0', '$0'], ['$22,000', '$21,000', '$0', '$1,000']
+  ]), 'the yearly breakdown did not explain the aggregate gap with the actual aid applied');
+  frame.style.width = '320px';
+  assert(annual.scrollWidth <= annual.clientWidth + 1, 'yearly funding breakdown overflows at 320px');
+  frame.style.width = '390px';
   aidPreview.querySelector('a[data-route="compare"]').click();
   assert(value(aidPreview, 'compareTotalCostA') === '$42,000' &&
     value(aidPreview, 'compareAfterGrantsA') === '$1,000' && value(aidPreview, 'compareFundingGapA') === '$1,000',
