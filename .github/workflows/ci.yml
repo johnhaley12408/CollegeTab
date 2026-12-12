@@ -44,8 +44,16 @@ jobs:
           COLLEGETAB_CHROME_NO_SANDBOX: "1"
         run: python tests/run-browser-smoke.py
 
-  webkit:
-    name: WebKit browser walkthrough
+  playwright:
+    name: ${{ matrix.name }} browser walkthrough
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: WebKit
+            engine: webkit
+          - name: Firefox
+            engine: firefox
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -57,10 +65,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pinned WebKit test runner
+      - name: Install pinned browser test runner
         run: |
           python -m pip install --disable-pip-version-check playwright==1.58.0
-          python -m playwright install --with-deps webkit
+          python -m playwright install --with-deps ${{ matrix.engine }}
 
-      - name: Run isolated WebKit walkthrough
-        run: python tests/run-webkit-smoke.py
+      - name: Run isolated browser walkthrough
+        run: python tests/run-playwright-smoke.py ${{ matrix.engine }}
