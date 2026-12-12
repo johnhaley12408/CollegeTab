@@ -19,6 +19,8 @@ With Python 3 and Chrome or Chromium installed, run `python tests/run-browser-sm
 
 The [10-minute tester walkthrough](QA_BETA.md) checks the real decision on a physical phone using fictional offers.
 
+The optional WebKit run uses [Playwright](https://playwright.dev/python/docs/browsers). Install `playwright==1.58.0` in a test environment, run `python -m playwright install webkit`, then run `python tests/run-webkit-smoke.py`. This checks the engine in an isolated profile, not a physical iPhone or Safari.
+
 ## Main files
 
 - `index.html` — public landing page
