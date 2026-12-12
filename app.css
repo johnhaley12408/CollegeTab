@@ -100,6 +100,7 @@ body.app-page {
   top: 0;
   z-index: 30;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   min-height: 84px;
@@ -116,6 +117,7 @@ body.app-page {
 .save-status.is-saving i { background: var(--fl-coral); }
 .save-status.is-error { color: var(--fl-danger); }
 .save-status.is-error i { background: var(--fl-danger); }
+.plan-storage-notice { flex: 0 0 100%; margin: 8px 0 0; padding: 8px 10px; color: #7a2020; background: #fff0e9; border-left: 3px solid #a33d30; font-size: 13px; line-height: 1.35; }
 .profile-button { width: 38px; height: 38px; display: grid; place-items: center; background: var(--fl-blue); color: white; font: 500 9px var(--fl-font-mono); cursor: pointer; }
 
 .workspace-views { padding: 0 38px 60px; }

@@ -68,6 +68,7 @@
         <span class="save-status fl-mono" id="saveStatus"><i></i>Saved locally</span>
         <button class="profile-button" type="button" data-route-button="account" aria-label="Open workspace preferences">YOU</button>
       </div>
+      <p class="plan-storage-notice" id="planStorageNotice" role="alert" hidden></p>
     </header>
 
     <div class="workspace-views">
@@ -717,7 +718,7 @@
       <div class="dialog-head"><span class="fl-mono">Edit shortlist</span><button type="button" aria-label="Close dialog" data-close-dialog="removeCollegeDialog">×</button></div>
       <h2 id="removeCollegeHeading">REMOVE THIS<br><span>COLLEGE?</span></h2>
       <p id="removeCollegeCopy"></p>
-      <p id="removeCollegeError" role="alert" hidden>The browser couldn’t save the removal. Your school is still in the plan. Try again or cancel.</p>
+      <p id="removeCollegeError" role="alert" hidden data-default-message="The browser couldn’t save the removal. Your school is still in the plan. Try again or cancel."></p>
       <div class="dialog-actions"><button class="fl-button fl-button--quiet" type="button" data-close-dialog="removeCollegeDialog" autofocus>Cancel</button><button class="fl-button fl-button--danger" type="button" id="confirmRemoveCollege">Remove college</button></div>
     </div>
   </dialog>
@@ -727,7 +728,7 @@
       <div class="dialog-head"><span class="fl-mono">Delete local plan</span><button type="button" aria-label="Close dialog" data-close-dialog="deletePlanDialog">×</button></div>
       <h2>DELETE THIS<br><span>LOCAL PLAN?</span></h2>
       <p id="deletePlanCopy">This removes the saved plan from this browser. The current plan is never deleted from this dialog.</p>
-      <p id="deletePlanError" role="alert" hidden>The browser couldn’t save the deletion. The plan is still saved. Try again or cancel.</p>
+      <p id="deletePlanError" role="alert" hidden data-default-message="The browser couldn’t save the deletion. The plan is still saved. Try again or cancel."></p>
       <div class="dialog-actions"><button class="fl-button fl-button--quiet" type="button" data-close-dialog="deletePlanDialog">Cancel</button><button class="fl-button fl-button--danger" type="button" id="confirmDeletePlan"><span>Delete plan</span><span class="fl-button__arrow">×</span></button></div>
     </div>
   </dialog>

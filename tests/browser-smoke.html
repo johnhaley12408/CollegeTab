@@ -477,7 +477,52 @@ function snapshot(doc) {
   assert(!deleteDialog.open && !doc.querySelector(deleteTarget) &&
     !JSON.parse(localStorage.getItem(savedKey)).some(plan => plan.id === id) &&
     localStorage.getItem(currentKey) === currentBeforeDelete, 'successful retry removed the wrong plan or failed to persist');
-  result.textContent = 'PASS: two-offer walkthrough, edited costs, phone comparison, saved plans, and deletion retry';
+  // Two same-origin pages simulate tabs in a single, isolated test profile.
+  const second = document.createElement('iframe');
+  second.title = 'Second CollegeTab tab';
+  const secondLoaded = new Promise(resolve => second.addEventListener('load', resolve, { once: true }));
+  second.src = '../app.html?smoke=second-tab#saved';
+  document.body.appendChild(second);
+  await secondLoaded;
+  const otherTab = second.contentDocument;
+  const notice = doc.querySelector('#planStorageNotice');
+  assert(notice.hidden, 'the warning showed before another tab changed the plan');
+  doc.querySelector('[data-new-plan]').click();
+  doc.querySelector('#newPlanNameInput').value = 'Unsaved older-tab name';
+  otherTab.querySelector('[data-new-plan]').click();
+  otherTab.querySelector('#newPlanNameInput').value = 'Newer saved plan';
+  otherTab.querySelector('#newPlanForm').requestSubmit();
+  const newerCurrent = localStorage.getItem(currentKey);
+  const newerArchive = localStorage.getItem(savedKey);
+  assert(JSON.parse(newerCurrent).name === 'Newer saved plan', 'the other tab did not save');
+  // Write immediately, before the event can arrive, to verify the synchronous guard.
+  doc.querySelector('#newPlanForm').requestSubmit();
+  assert(!notice.hidden && notice.textContent.includes('Saving is paused') &&
+    doc.querySelector('#newPlanNameInput').value === 'Unsaved older-tab name' &&
+    doc.querySelector('#newPlanDialog').open &&
+    localStorage.getItem(currentKey) === newerCurrent && localStorage.getItem(savedKey) === newerArchive,
+    'stale tab overwrote current or archived plans, or discarded its unsaved input');
+
+  doc = await open('saved', 'refresh-shared-plans');
+  const archivedPrior = JSON.parse(currentBeforeDelete).id;
+  assert(doc.querySelector('#planStorageNotice').hidden &&
+    doc.querySelector('[data-delete-plan="' + archivedPrior + '"]'),
+    'refresh did not load the latest archived plans into an editable view');
+  otherTab.querySelector('[data-delete-plan="' + archivedPrior + '"]').click();
+  otherTab.querySelector('#confirmDeletePlan').click();
+  const archiveAfterOtherDelete = localStorage.getItem(savedKey);
+  assert(localStorage.getItem(currentKey) === newerCurrent &&
+    !JSON.parse(archiveAfterOtherDelete).some(plan => plan.id === archivedPrior),
+    'other tab did not make an archive-only change');
+  for (let i = 0; i < 20 && doc.querySelector('#planStorageNotice').hidden; i++) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert(!doc.querySelector('#planStorageNotice').hidden, 'archive-only storage event did not warn the other tab');
+  doc.querySelector('[data-load-plan="' + archivedPrior + '"]').click();
+  assert(localStorage.getItem(currentKey) === newerCurrent &&
+    localStorage.getItem(savedKey) === archiveAfterOtherDelete,
+    'an older tab resurrected an archived plan after deletion');
+  result.textContent = 'PASS: two-offer walkthrough, edited costs, phone comparison, deletion retry, and two-tab save protection';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

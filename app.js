@@ -42,9 +42,31 @@ function readStorage(key, fallback = null) {
   try { return safeParse(localStorage.getItem(key), fallback); } catch { return fallback; }
 }
 
+const PLAN_STORAGE_KEYS = [CURRENT_PLAN_KEY, SAVED_PLANS_KEY];
+const PLAN_CHANGED_ELSEWHERE = 'Another tab changed the saved plans. Saving is paused here. Note any unsaved edits, then refresh this tab.';
+let planStorageOutdated = false;
+
+function checkPlanStorage() {
+  if (planStorageOutdated) return false;
+  if (PLAN_STORAGE_KEYS.every(key => localStorage.getItem(key) === planStorageSnapshot.get(key))) return true;
+  planStorageOutdated = true;
+  const notice = $('#planStorageNotice');
+  if (notice) {
+    notice.hidden = false;
+    notice.textContent = PLAN_CHANGED_ELSEWHERE;
+  }
+  markSaveFailed();
+  return false;
+}
+
 function writeStorage(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    const sharedPlanKey = PLAN_STORAGE_KEYS.includes(key);
+    const serialized = JSON.stringify(value);
+    // Check both keys before every plan write, even if the storage event has not fired yet.
+    if (sharedPlanKey && !checkPlanStorage()) return false;
+    localStorage.setItem(key, serialized);
+    if (sharedPlanKey) planStorageSnapshot.set(key, serialized);
     return true;
   } catch {
     return false;
@@ -332,9 +354,12 @@ function normalizePlan(input) {
 
 migrateLegacyStorage();
 
-const storedCurrent = readStorage(CURRENT_PLAN_KEY, null);
+const planStorageSnapshot = new Map(PLAN_STORAGE_KEYS.map(key => {
+  try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; }
+}));
+const storedCurrent = safeParse(planStorageSnapshot.get(CURRENT_PLAN_KEY), null);
 let plan = storedCurrent ? normalizePlan(storedCurrent) : freshPlan('Untitled plan', { applyDefaults: true });
-let savedPlans = readStorage(SAVED_PLANS_KEY, []);
+let savedPlans = safeParse(planStorageSnapshot.get(SAVED_PLANS_KEY), []);
 if (!Array.isArray(savedPlans)) savedPlans = [];
 savedPlans = savedPlans.filter(item => item && typeof item === 'object').map(normalizePlan).filter(hasMeaningfulPlanData);
 let onboardingStep = 1;
@@ -377,6 +402,7 @@ function markSaved() {
   const status = $('#saveStatus');
   if (!status) return;
   requestAnimationFrame(() => {
+    if (planStorageOutdated) return;
     status.classList.remove('is-saving', 'is-error');
     status.innerHTML = '<i></i>Saved locally';
   });
@@ -388,7 +414,7 @@ function markSaveFailed() {
   requestAnimationFrame(() => {
     status.classList.remove('is-saving');
     status.classList.add('is-error');
-    status.innerHTML = '<i></i>Local save unavailable';
+    status.innerHTML = planStorageOutdated ? '<i></i>Saving paused' : '<i></i>Local save unavailable';
   });
 }
 
@@ -438,10 +464,16 @@ function persistPlan({ archive = false } = {}) {
   return saved;
 }
 
+function showPlanWriteError(selector) {
+  const error = $(selector);
+  error.textContent = planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : error.dataset.defaultMessage;
+  error.hidden = false;
+}
+
 function showToast(message) {
   const toast = $('#toast');
   if (!toast) return;
-  toast.textContent = message;
+  toast.textContent = planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : message;
   toast.classList.add('is-visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2800);
@@ -1919,6 +1951,12 @@ document.addEventListener('click', event => {
   }
 });
 
+window.addEventListener('storage', event => {
+  if (event.key !== null && !PLAN_STORAGE_KEYS.includes(event.key)) return;
+  try {
+    if (event.storageArea === localStorage) checkPlanStorage();
+  } catch { /* An unavailable browser store is handled by the existing save errors. */ }
+});
 window.addEventListener('hashchange', () => setRoute(location.hash.slice(1) || 'overview'));
 window.addEventListener('popstate', () => setRoute(location.hash.slice(1) || 'overview'));
 
@@ -2199,7 +2237,7 @@ $('#confirmRemoveCollege')?.addEventListener('click', () => {
   const nextPlan = { ...plan, schools: plan.schools.filter(item => item !== pending.school), updatedAt: nowIso() };
   ensureCompareSelection(nextPlan);
   if (!writeStorage(CURRENT_PLAN_KEY, nextPlan)) {
-    $('#removeCollegeError').hidden = false;
+    showPlanWriteError('#removeCollegeError');
     return;
   }
   plan = nextPlan;
@@ -2440,7 +2478,7 @@ $('#confirmDeletePlan')?.addEventListener('click', () => {
   const nextSavedPlans = savedPlans.filter(item => item.id !== pendingDeletePlanId || item.id === plan.id);
   const removed = nextSavedPlans.length < savedPlans.length;
   if (removed && !writeStorage(SAVED_PLANS_KEY, nextSavedPlans)) {
-    $('#deletePlanError').hidden = false;
+    showPlanWriteError('#deletePlanError');
     return;
   }
   if (removed) savedPlans = nextSavedPlans;
