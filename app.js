@@ -479,17 +479,22 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2800);
 }
 
-function closeMobileRail() {
+function closeMobileRail({ restoreFocus = false } = {}) {
   const rail = $('#appRail');
+  const menu = $('#mobileMenuButton');
+  if (restoreFocus && rail?.classList.contains('is-open')) menu?.focus({ preventScroll: true });
   rail?.classList.remove('is-open');
-  $('#mobileMenuButton')?.setAttribute('aria-expanded', 'false');
+  menu?.setAttribute('aria-expanded', 'false');
   syncMobileRailAccessibility();
 }
 
-function setRoute(route, { pushHash = false } = {}) {
-  const validRoute = routeMeta[route] ? route : 'overview';
+function setRoute(route, { pushHash = false, focusHeading = true } = {}) {
+  const validRoute = Object.hasOwn(routeMeta, route) ? route : 'overview';
+  const routeChanged = $('.workspace-view.is-active')?.dataset.view !== validRoute;
+  let activeView;
   $$('.workspace-view').forEach(view => {
     const active = view.dataset.view === validRoute;
+    if (active) activeView = view;
     view.classList.toggle('is-active', active);
     view.setAttribute('aria-hidden', String(!active));
   });
@@ -506,7 +511,15 @@ function setRoute(route, { pushHash = false } = {}) {
   document.title = `CollegeTab — ${label}`;
 
   if (pushHash && location.hash !== `#${validRoute}`) history.pushState(null, '', `#${validRoute}`);
+  if (focusHeading && (routeChanged || pushHash)) {
+    const heading = document.getElementById(activeView?.getAttribute('aria-labelledby'));
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }
   closeMobileRail();
+  if (!routeChanged && !pushHash) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('reduce-motion');
   window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
 }
@@ -1971,10 +1984,14 @@ window.addEventListener('popstate', () => setRoute(location.hash.slice(1) || 'ov
 $('#planNameButton')?.addEventListener('click', () => setRoute('saved', { pushHash: true }));
 $('#mobileMenuButton')?.addEventListener('click', () => {
   const rail = $('#appRail');
-  const open = !rail.classList.contains('is-open');
-  rail.classList.toggle('is-open', open);
-  $('#mobileMenuButton').setAttribute('aria-expanded', String(open));
+  if (rail.classList.contains('is-open')) {
+    closeMobileRail({ restoreFocus: true });
+    return;
+  }
+  rail.classList.add('is-open');
+  $('#mobileMenuButton').setAttribute('aria-expanded', 'true');
   syncMobileRailAccessibility();
+  (rail.querySelector('a[aria-current="page"]') || rail.querySelector('a[data-route]'))?.focus({ preventScroll: true });
 });
 
 // Onboarding.
@@ -2532,7 +2549,7 @@ window.addEventListener('pointermove', event => {
 
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape') return;
-  if ($('#appRail')?.classList.contains('is-open')) closeMobileRail();
+  if ($('#appRail')?.classList.contains('is-open')) closeMobileRail({ restoreFocus: true });
 });
 
 const mobileMedia = matchMedia('(max-width: 820px)');
@@ -2545,4 +2562,4 @@ renderAll();
 loadSettings();
 setOnboardingStep(1);
 syncMobileRailAccessibility();
-setRoute(location.hash.slice(1) || 'overview');
+setRoute(location.hash.slice(1) || 'overview', { focusHeading: false });

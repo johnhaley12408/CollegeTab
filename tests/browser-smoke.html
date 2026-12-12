@@ -126,7 +126,32 @@ function snapshot(doc) {
     firstRun.profile.startYear === startYear && firstRun.profile.yearsEnrolled === '4' &&
     firstRun.profile.programType === 'bachelor' && firstRun.profile.priorities.includes('cost'),
     'first-run setup did not save selected inputs');
-  assert(frame.contentWindow.location.hash === '#colleges', 'finished setup did not open college search');
+  assert(frame.contentWindow.location.hash === '#colleges' && setup.activeElement.id === 'collegesHeading',
+    'finished setup did not open college search and focus its heading');
+  const menuButton = setup.querySelector('#mobileMenuButton');
+  const mobileRail = setup.querySelector('#appRail');
+  menuButton.click();
+  assert(menuButton.getAttribute('aria-expanded') === 'true' && !mobileRail.inert &&
+    setup.activeElement === mobileRail.querySelector('[data-route="colleges"]'),
+    'opening the mobile menu did not focus the current step');
+  setup.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert(menuButton.getAttribute('aria-expanded') === 'false' && mobileRail.inert &&
+    setup.activeElement === menuButton, 'Escape did not close the menu and return focus');
+  menuButton.click();
+  mobileRail.querySelector('[data-route="compare"]').click();
+  assert(setup.activeElement.id === 'compareHeading' && mobileRail.inert &&
+    setup.querySelector('[data-view="colleges"]').getAttribute('aria-hidden') === 'true',
+    'choosing another step did not move focus out of the hidden menu');
+  const traversedBack = new Promise(resolve => frame.contentWindow.addEventListener('hashchange', resolve, { once: true }));
+  frame.contentWindow.history.back();
+  await traversedBack;
+  assert(frame.contentWindow.location.hash === '#colleges' && setup.activeElement.id === 'collegesHeading',
+    'browser Back left focus on the previous step');
+  const traversedForward = new Promise(resolve => frame.contentWindow.addEventListener('hashchange', resolve, { once: true }));
+  frame.contentWindow.history.forward();
+  await traversedForward;
+  assert(frame.contentWindow.location.hash === '#compare' && setup.activeElement.id === 'compareHeading',
+    'browser Forward did not focus the visible step');
   const resumed = await open('onboarding', 'resume-setup');
   assert(resumed.querySelector('#planNameInput').value === setupName &&
     resumed.querySelector('#startYearInput').value === startYear, 'setup inputs did not survive reload');
@@ -563,7 +588,7 @@ function snapshot(doc) {
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');
-  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, and attendance context';
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, and navigation focus';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;
