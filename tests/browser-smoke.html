@@ -415,6 +415,22 @@ function snapshot(doc) {
     differentDurations.querySelector('#compareMetrics').getAttribute('aria-describedby').includes('compareDurationNote'),
     'programs of different lengths did not visibly distinguish their time periods and totals');
   fits(differentDurations, 390, true);
+  const surplusFixture = school('surplus-fixture', 'Fictional Renewal College', 20000, 21000, false);
+  surplusFixture.cost.years = '2';
+  surplusFixture.cost.growthRate = 10;
+  surplusFixture.cost.overrides.familyContribution = 0;
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, schools: [surplusFixture], compare: { aId: surplusFixture.id, bId: '' }
+  }));
+  const aidPreview = await open('colleges', 'aid-without-carryover');
+  assert(value(aidPreview, 'fundingOutput') === '$42,000' && value(aidPreview, 'borrowingOutput') === '$1,000' &&
+    value(aidPreview, 'borrowingNote').includes('does not carry'),
+    'college cost hid a year-two shortfall by counting unused year-one aid');
+  aidPreview.querySelector('a[data-route="compare"]').click();
+  assert(value(aidPreview, 'compareTotalCostA') === '$42,000' &&
+    value(aidPreview, 'compareAfterGrantsA') === '$1,000' && value(aidPreview, 'compareFundingGapA') === '$1,000',
+    'Compare did not agree with the year-by-year financing need');
+
   localStorage.setItem(currentKey, JSON.stringify(fixture));
   doc = await open('compare', 'two');
   assert(doc.querySelector('#compareDurationNote').hidden, 'equal attendance lengths displayed the mismatch warning');
@@ -619,7 +635,7 @@ function snapshot(doc) {
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');
-  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, invalid-input protection, and combined tuition';
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, invalid-input protection, combined tuition, and annual aid';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

@@ -4,7 +4,7 @@ const path = require('path');
 const Engine = require('../financial-engine.js');
 
 const appSource = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
-const start = appSource.indexOf('function annualFundingNeedsForModel');
+const start = appSource.indexOf('function projectUpfrontCollegeCosts');
 const end = appSource.indexOf('\nfunction effectiveLoanRows', start);
 assert.ok(start >= 0 && end > start, 'annualFundingNeedsForModel must remain directly testable');
 
@@ -29,6 +29,12 @@ assert.deepStrictEqual(needs.map(row => row.calendarStartYear), [2027, 2028, 202
 assert.ok(needs.every(row => Number.isFinite(row.netNeed) && row.netNeed > 0));
 assert.deepStrictEqual(buildNeeds({}), [], 'incomplete college inputs must not fabricate funding rows');
 
+const uncovered = buildNeeds({
+  annualCost: 20000, growthRate: 0.1, projectionBaseYear: 2026, projectionStartYear: 2026,
+  validYears: 2, grantsAnnual: 21000, familyAnnual: 0
+});
+assert.deepStrictEqual(uncovered.map(row => row.netNeed), [0, 1000],
+  'funding that exceeds first-year cost must not cover a later shortfall');
 console.log('PASS test-app-funding-needs');
 
 const readinessStart = appSource.indexOf('function renderScenarioReadiness(');

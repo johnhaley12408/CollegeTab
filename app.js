@@ -750,14 +750,13 @@ function calculateSchoolModel(school) {
   const funding = validYears && fundingInputsComplete
     ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual, attendanceYears: validYears }) ?? null
     : null;
-  const grantFunding = validYears && grantsAnnual != null
-    ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual: 0, attendanceYears: validYears }) ?? null
+  const financingInputs = { annualCost, growthRate, projectionBaseYear, projectionStartYear, validYears, grantsAnnual, familyAnnual };
+  // A surplus in one attendance year must not hide a shortfall in another.
+  const afterGrants = projectedCost != null && grantsAnnual != null
+    ? projectUpfrontCollegeCosts(financingInputs, 0)?.totalBorrowedPrincipal ?? null
     : null;
-  const afterGrants = projectedCost != null && grantFunding != null
-    ? window.CollegeTabCostMath?.borrowingRequirement(projectedCost, grantFunding) ?? null
-    : null;
-  const borrowing = projectedCost != null && funding != null
-    ? window.CollegeTabCostMath?.borrowingRequirement(projectedCost, funding) ?? null
+  const borrowing = projectedCost != null && fundingInputsComplete
+    ? projectUpfrontCollegeCosts(financingInputs)?.totalBorrowedPrincipal ?? null
     : null;
   return {
     source,
@@ -889,7 +888,7 @@ function renderCostOutputs(school = plan.schools.find(item => item.id === select
   else if (model.growthRate == null) $('#projectedCostNote').textContent = 'Enter a growth rate or load enough historical observations.';
   else $('#projectedCostNote').textContent = `${model.validYears} year${model.validYears === 1 ? '' : 's'} · ${(model.growthRate * 100).toFixed(1)}% annual growth${plan.profile.startYear ? ` · starts ${plan.profile.startYear}` : ''}${model.sourceYearAligned ? ` · baseline ${model.projectionBaseYear}-${String(model.projectionBaseYear + 1).slice(-2)}` : ' · mixed/latest source vintages treated as current baseline'}.`;
   $('#fundingOutput').textContent = formatMoneyOrDash(model.funding);
-  $('#fundingNote').textContent = model.fundingInputsComplete ? 'Annual gift aid + family contribution across the selected attendance period.' : 'Enter both values explicitly; use $0 when none is expected.';
+  $('#fundingNote').textContent = model.fundingInputsComplete ? 'Total entered across all years. The gap applies funding separately each year.' : 'Enter both values explicitly; use $0 when none is expected.';
   $('#borrowingOutput').textContent = formatMoneyOrDash(model.borrowing);
   if (model.projectedCost == null) $('#borrowingNote').textContent = 'Complete the cost projection first.';
   else if (!model.fundingInputsComplete) {
@@ -898,7 +897,7 @@ function renderCostOutputs(school = plan.schools.find(item => item.id === select
       model.familyAnnual == null && 'annual family contribution'
     ].filter(Boolean).join(' and ');
     $('#borrowingNote').textContent = `Enter ${missing}. Enter $0 if none.`;
-  } else $('#borrowingNote').textContent = 'Projected cost minus explicitly entered grants/scholarships and family contribution; loan interest is not included.';
+  } else $('#borrowingNote').textContent = 'Adds each year’s uncovered costs, before loan fees and interest. Unused funding does not carry into later years.';
   renderSourceLedger(school, model);
 }
 
@@ -982,19 +981,23 @@ function renderCollegeCostWorkspace() {
   renderCostOutputs(school);
 }
 
-function annualFundingNeedsForModel(model) {
-  const financing = window.CollegeTabFinancialEngine?.projectCollegeFinancing?.({
+function projectUpfrontCollegeCosts(model, familyAnnual = model?.familyAnnual) {
+  return window.CollegeTabFinancialEngine?.projectCollegeFinancing?.({
     annualCost: model?.annualCost,
     annualGrowthRate: model?.growthRate,
     baseYear: model?.projectionBaseYear,
     startYear: model?.projectionStartYear,
     attendanceYears: model?.validYears,
     grantsAnnual: model?.grantsAnnual,
-    familyAnnual: model?.familyAnnual,
+    familyAnnual,
     loanApr: 0,
     interestAccruesInSchool: false,
     graceMonths: 0
   });
+}
+
+function annualFundingNeedsForModel(model) {
+  const financing = projectUpfrontCollegeCosts(model);
   return Array.isArray(financing?.rows) ? financing.rows.map(row => ({
     academicYearIndex: row.academicYearIndex,
     calendarStartYear: row.calendarStartYear,

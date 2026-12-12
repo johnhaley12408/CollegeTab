@@ -332,8 +332,8 @@
             </div>
 
             <div class="cost-aid-band">
-              <label><span class="fl-label">Annual grants / scholarships</span><div class="money-input"><span>$</span><input id="costGrants" name="grantsScholarships" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="0"></div><small>Your expected gift aid. Enter $0 if none is expected; no institution average is substituted for your actual aid.</small></label>
-              <label><span class="fl-label">Annual family contribution</span><div class="money-input"><span>$</span><input id="costFamily" name="familyContribution" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="0"></div><small>Cash contribution toward college costs. Enter $0 if none is expected.</small></label>
+              <label><span class="fl-label">Annual grants / scholarships</span><div class="money-input"><span>$</span><input id="costGrants" name="grantsScholarships" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="0"></div><small>The same amount is applied each year. Check whether awards renew before counting them across all years. Enter $0 if none.</small></label>
+              <label><span class="fl-label">Annual family contribution</span><div class="money-input"><span>$</span><input id="costFamily" name="familyContribution" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="0"></div><small>Cash available toward costs each year. Enter $0 if none.</small></label>
             </div>
 
             <div class="growth-band">
@@ -414,7 +414,7 @@
           <div class="compare-row" role="row"><span role="rowheader" id="compareFamilyOpportunityLabel">Family contribution future value at target age</span><strong role="cell" id="compareFamilyOpportunityA">—</strong><strong role="cell" id="compareFamilyOpportunityB">—</strong></div>
         </div>
         <div class="compare-foot compare-foot--scenario">
-          <div><p id="compareCostNote">The cost rows are totals over each school’s planned attendance. The funding gap is the amount still needed before loan fees and interest.</p><p><b>Important:</b> the net-worth difference is a modeled financial consequence under the assumptions entered—not a ranking of academic quality, fit, or life outcomes. State tax is a planning estimate and future tax law is unknowable.</p></div>
+          <div><p id="compareCostNote">The cost rows add up each school’s planned years. Annual aid and family contributions are applied separately each year, with no carryover. The funding gap excludes loan fees and interest.</p><p><b>Important:</b> the net-worth difference is a modeled financial consequence under the assumptions entered—not a ranking of academic quality, fit, or life outcomes. State tax is a planning estimate and future tax law is unknowable.</p></div>
           <button class="fl-button fl-button--lime" type="button" id="editScenarioButton"><span>Edit scenario assumptions</span><span class="fl-button__arrow">→</span></button>
         </div>
       </section>
