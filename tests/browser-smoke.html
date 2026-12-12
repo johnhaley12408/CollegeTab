@@ -224,12 +224,32 @@ function snapshot(doc) {
   assert(value(fallbackPage, 'costDataStatus').includes('OVERRIDES') &&
     fallbackPage.querySelector('.school-item__status').textContent.includes('OVERRIDES'),
     'complete manual costs still looked like missing source data');
+  assert(value(fallbackPage, 'borrowingNote').includes('annual family contribution'),
+    'an already complete cost projection did not name the missing family contribution');
+  const costsBeforeInvalid = localStorage.getItem(currentKey);
+  enterBackupCost('roomBoard', 150001);
+  assert(backupCostForm.elements.roomBoard.getAttribute('aria-invalid') === 'true' &&
+    value(fallbackPage, 'annualCostOutput') === '$30,000' &&
+    localStorage.getItem(currentKey) === costsBeforeInvalid &&
+    value(fallbackPage, 'toast').includes('Room and board'),
+    'out-of-range housing replaced a valid plan value or produced no actionable error');
+  enterBackupCost('growthRate', 0.05);
+  assert(backupCostForm.elements.growthRate.getAttribute('aria-invalid') === 'true' &&
+    localStorage.getItem(currentKey) === costsBeforeInvalid,
+    'a growth rate off the allowed increment was silently rounded or saved');
+  enterBackupCost('roomBoard', 10000);
+  enterBackupCost('growthRate', 0);
+  assert(!backupCostForm.elements.roomBoard.hasAttribute('aria-invalid') &&
+    !backupCostForm.elements.growthRate.hasAttribute('aria-invalid'),
+    'valid corrections did not clear the error state');
   fallbackPage.querySelector('a[data-route="compare"]').click();
   assert(value(fallbackPage, 'compareTotalCostA') === '$120,000' &&
     value(fallbackPage, 'compareAfterGrantsA') === '$72,000' &&
     value(fallbackPage, 'compareFundingGapA') === '—' &&
     value(fallbackPage, 'compareDebtA') === '—', 'cost comparison hid usable figures or assumed unspecified family funding');
   fallbackPage.querySelector('a[data-route="colleges"]').click();
+  enterBackupCost('familyContribution', 0);
+  assert(value(fallbackPage, 'borrowingOutput') === '$72,000', 'explicit zero family funding was treated as missing');
   enterBackupCost('familyContribution', 13000);
   assert(value(fallbackPage, 'borrowingOutput') === '$20,000', 'manual estimates did not complete the four-year funding gap');
   fallbackPage.querySelector('a[data-route="compare"]').click();
@@ -588,7 +608,7 @@ function snapshot(doc) {
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');
-  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, and navigation focus';
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, and invalid-input protection';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

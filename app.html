@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="design-system.css" />
-  <link rel="stylesheet" href="app.css?v=20261212.1" />
+  <link rel="stylesheet" href="app.css?v=20261212.2" />
 </head>
 <body class="app-page">
   <div class="app-field" aria-hidden="true"></div>
@@ -311,12 +311,12 @@
 
             <div class="cost-line cost-line--editable">
               <div><span class="cost-line__index">02</span><strong>Room and board</strong><small id="roomBoardSource">IPEDS source</small></div>
-              <div class="money-input"><span>$</span><input id="costRoomBoard" name="roomBoard" type="number" min="0" max="150000" step="1" inputmode="numeric"></div>
+              <div class="money-input"><span>$</span><input id="costRoomBoard" aria-label="Room and board" name="roomBoard" type="number" min="0" max="150000" step="1" inputmode="numeric"></div>
               <button type="button" class="cost-reset" data-reset-cost="roomBoard">USE SOURCE</button>
             </div>
             <div class="cost-line cost-line--editable">
               <div><span class="cost-line__index">03</span><strong>Books / supplies</strong><small id="booksSource">IPEDS source</small></div>
-              <div class="money-input"><span>$</span><input id="costBooks" name="booksSupplies" type="number" min="0" max="50000" step="1" inputmode="numeric"></div>
+              <div class="money-input"><span>$</span><input id="costBooks" aria-label="Books and supplies" name="booksSupplies" type="number" min="0" max="50000" step="1" inputmode="numeric"></div>
               <button type="button" class="cost-reset" data-reset-cost="booksSupplies">USE SOURCE</button>
             </div>
 

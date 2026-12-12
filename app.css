@@ -663,6 +663,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   background: transparent;
   font: 600 17px var(--fl-font-mono);
 }
+.cost-editor input[aria-invalid="true"] { outline: 2px solid #a33d30; outline-offset: 2px; }
 .money-input input::placeholder, .percent-input input::placeholder { color: #aaa59d; font: 500 9px var(--fl-font-mono); }
 .percent-input span { white-space: nowrap; color: var(--fl-muted); font: 500 9px var(--fl-font-mono); }
 .cost-split-grid {

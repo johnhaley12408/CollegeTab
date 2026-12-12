@@ -843,7 +843,10 @@ function setFormValue(id, value, placeholder = '') {
   const input = document.getElementById(id);
   if (!input) return;
   input.placeholder = placeholder;
-  if (document.activeElement !== input) input.value = value == null ? '' : String(value);
+  if (document.activeElement !== input) {
+    input.value = value == null ? '' : String(value);
+    input.removeAttribute('aria-invalid');
+  }
 }
 
 function renderSourceLedger(school, model) {
@@ -882,9 +885,14 @@ function renderCostOutputs(school = plan.schools.find(item => item.id === select
   $('#fundingOutput').textContent = formatMoneyOrDash(model.funding);
   $('#fundingNote').textContent = model.fundingInputsComplete ? 'Annual gift aid + family contribution across the selected attendance period.' : 'Enter both values explicitly; use $0 when none is expected.';
   $('#borrowingOutput').textContent = formatMoneyOrDash(model.borrowing);
-  $('#borrowingNote').textContent = model.borrowing == null
-    ? 'Complete the cost projection first.'
-    : 'Projected cost minus explicitly entered grants/scholarships and family contribution; loan interest is not included.';
+  if (model.projectedCost == null) $('#borrowingNote').textContent = 'Complete the cost projection first.';
+  else if (!model.fundingInputsComplete) {
+    const missing = [
+      model.grantsAnnual == null && 'annual grants and scholarships',
+      model.familyAnnual == null && 'annual family contribution'
+    ].filter(Boolean).join(' and ');
+    $('#borrowingNote').textContent = `Enter ${missing}. Enter $0 if none.`;
+  } else $('#borrowingNote').textContent = 'Projected cost minus explicitly entered grants/scholarships and family contribution; loan interest is not included.';
   renderSourceLedger(school, model);
 }
 
@@ -2214,7 +2222,23 @@ $('#costResidency')?.addEventListener('change', event => updateSelectedSchoolCos
 $('#costLiving')?.addEventListener('change', event => updateSelectedSchoolCost(school => { school.cost.living = ['oncampus', 'offcampus', 'withfamily'].includes(event.target.value) ? event.target.value : 'oncampus'; }));
 $('#costYears')?.addEventListener('change', event => updateSelectedSchoolCost(school => { school.cost.years = VALID_YEARS.has(event.target.value) ? event.target.value : ''; }));
 
+function validCollegeCostEdit(input, { announce = false } = {}) {
+  if (input.type !== 'number' || !input.name) return false;
+  if (input.validity.valid) {
+    input.removeAttribute('aria-invalid');
+    return true;
+  }
+  const firstInvalidEdit = input.getAttribute('aria-invalid') !== 'true';
+  input.setAttribute('aria-invalid', 'true');
+  if (announce || firstInvalidEdit) {
+    const label = input.getAttribute('aria-label') || input.closest('label')?.querySelector('.fl-label')?.textContent || 'College cost';
+    showToast(`${label}: ${input.validationMessage} The estimate still uses the last valid entry.`);
+  }
+  return false;
+}
+
 $('#collegeCostForm')?.addEventListener('input', event => {
+  if (!validCollegeCostEdit(event.target)) return;
   const school = plan.schools.find(item => item.id === selectedSchoolId);
   if (!school || !event.target.name) return;
   const name = event.target.name;
@@ -2234,7 +2258,8 @@ $('#collegeCostForm')?.addEventListener('input', event => {
   }, 450);
 });
 
-$('#collegeCostForm')?.addEventListener('change', () => {
+$('#collegeCostForm')?.addEventListener('change', event => {
+  if (!validCollegeCostEdit(event.target, { announce: true })) return;
   clearTimeout(costPersistTimer);
   persistPlan({ archive: true });
 });
