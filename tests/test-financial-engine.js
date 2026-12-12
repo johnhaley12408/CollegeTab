@@ -7,7 +7,7 @@ function near(actual, expected, tolerance = 0.02, label = '') {
   assert.ok(Math.abs(actual - expected) <= tolerance, `${label} expected ${expected}, got ${actual}`);
 }
 
-assert.strictEqual(Engine.ENGINE_VERSION, '2026.08.20-v7');
+assert.strictEqual(Engine.ENGINE_VERSION, '2026.12.12-v8');
 assert.strictEqual(Object.keys(StateData.STATES).length, 51, '50 states + DC expected');
 assert.strictEqual(Engine.progressiveTax(10000, [[null, 0.10]]), 0, 'null bracket thresholds must remain missing rather than coercing to zero');
 
@@ -92,6 +92,17 @@ near(financing.graduationDebt, 67200, 0.01, 'debt at graduation');
 near(financing.graceInterest, 1800, 0.01, 'grace interest on principal only');
 near(financing.repaymentStartDebt, 69000, 0.01, 'repayment-start debt');
 
+const withFirstYearAward = {
+  annualCost: 20000, annualGrowthRate: 0.1, baseYear: 2026, startYear: 2026, attendanceYears: 2,
+  grantsAnnual: 9000, firstYearGrant: 6000, familyAnnual: 0
+};
+const oneTime = Engine.projectCollegeFinancing(withFirstYearAward);
+assert.deepStrictEqual(oneTime.rows.map(row => [row.grants, row.borrowedPrincipal]), [
+  [15000, 5000], [9000, 13000]
+], 'first-year-only aid must not reduce later borrowing');
+assert.strictEqual(oneTime.totalBorrowedPrincipal, 18000);
+assert.strictEqual(Engine.projectCollegeFinancing({ ...withFirstYearAward, firstYearGrant: -1 }), null);
+
 // Dedicated growth / living-cost / reserve / net-worth functions.
 near(Engine.projectSalary({ startSalary: 70000, annualGrowthRate: 0.03, years: 5 }), 81149.19, 0.02, 'salary growth');
 near(Engine.inflateExpense({ annualExpense: 18000, inflationRate: 0.025, years: 5 }), 20365.35, 0.02, 'housing inflation');
@@ -128,6 +139,18 @@ const baseScenario = {
   ages: { graduationAge: 22, targetAge: 40 },
   taxPolicy: { indexRate: 0.025 }
 };
+const awardNeeds = oneTime.rows.map(row => ({
+  academicYearIndex: row.academicYearIndex, calendarStartYear: row.calendarStartYear, netNeed: row.borrowedPrincipal
+}));
+const awardLoanRows = Loan.suggestLoanPlan({ annualFundingNeeds: awardNeeds, dependencyStatus: 'dependent' })
+  .map(row => ({ ...row, privateApr: row.privateGross > 0 ? 0.10 : null, privateFeeRate: row.privateGross > 0 ? 0 : null }));
+const awardScenario = Engine.projectScenario({
+  ...baseScenario, college: withFirstYearAward,
+  financing: { ...baseScenario.financing, annualLoans: awardLoanRows }
+});
+assert.strictEqual(awardScenario.ready, true, String(awardScenario.missing));
+assert.strictEqual(awardScenario.college.totalBorrowedPrincipal, 18000);
+assert.strictEqual(awardScenario.input.college.firstYearGrant, 6000, 'the saved model must reproduce the one-time award');
 const result = Engine.projectScenario(baseScenario);
 assert.strictEqual(result.ready, true, `scenario missing: ${result.missing}`);
 assert.ok(result.college.totalCost > 120000);
@@ -160,7 +183,7 @@ if (firstPostTaxSavingsYear) assert.ok(firstPostTaxSavingsYear.emergencyBalance 
 assert.ok(result.targetNetWorth > 0);
 assert.ok(result.debtFreeAge > 22);
 assert.strictEqual(result.timeline.length, 18);
-assert.ok(/^CT-2026\.08\.20-v7-[A-F0-9]{8}$/.test(result.fingerprint));
+assert.ok(/^CT-2026\.12\.12-v8-[A-F0-9]{8}$/.test(result.fingerprint));
 assert.strictEqual(result.fingerprint, Engine.projectScenario(JSON.parse(JSON.stringify(baseScenario))).fingerprint, 'same inputs must reproduce same fingerprint');
 
 const changedInput = JSON.parse(JSON.stringify(baseScenario));

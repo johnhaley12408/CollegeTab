@@ -1,6 +1,6 @@
 # CollegeTab Financial Engine — Steps 6 + 7
 
-Financial engine: `2026.08.20-v7`
+Financial engine: `2026.12.12-v8`
 
 Loan engine: `2026.10.05-loans-v5`
 
@@ -38,9 +38,9 @@ The college-cost workflow supplies the source-backed annual cost and growth rate
 
 ## 3. Annual funding and borrowing
 
-For each academic year:
+For each academic year, count the optional one-time grant in year one only. Any unused grant is capped at that year’s cost and does not carry over.
 
-`grantsUsed = min(grantsAnnual, yearCost)`
+`grantsUsed = min(grantsAnnual + (isFirstYear ? firstYearGrant : 0), yearCost)`
 
 `familyUsed = min(familyAnnual, yearCost − grantsUsed)`
 

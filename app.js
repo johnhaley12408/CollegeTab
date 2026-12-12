@@ -261,6 +261,7 @@ function normalizeSchool(school) {
         transportation: nullableMoney(rawOverrides.transportation, 75000),
         personalExpenses: nullableMoney(rawOverrides.personalExpenses, 75000),
         grantsScholarships: nullableMoney(rawOverrides.grantsScholarships),
+        firstYearGrant: nullableMoney(rawOverrides.firstYearGrant),
         familyContribution: nullableMoney(rawOverrides.familyContribution)
       }
     },
@@ -745,12 +746,13 @@ function calculateSchoolModel(school) {
       }) ?? null
     : null;
   const grantsAnnual = overrides.grantsScholarships;
+  const firstYearGrant = overrides.firstYearGrant ?? 0;
   const familyAnnual = overrides.familyContribution;
   const fundingInputsComplete = grantsAnnual != null && familyAnnual != null;
   const funding = validYears && fundingInputsComplete
-    ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, familyAnnual, attendanceYears: validYears }) ?? null
+    ? window.CollegeTabCostMath?.fundingTotal({ grantsAnnual, firstYearGrant, familyAnnual, attendanceYears: validYears }) ?? null
     : null;
-  const financingInputs = { annualCost, growthRate, projectionBaseYear, projectionStartYear, validYears, grantsAnnual, familyAnnual };
+  const financingInputs = { annualCost, growthRate, projectionBaseYear, projectionStartYear, validYears, grantsAnnual, firstYearGrant, familyAnnual };
   // A surplus in one attendance year must not hide a shortfall in another.
   const afterGrants = projectedCost != null && grantsAnnual != null
     ? projectUpfrontCollegeCosts(financingInputs, 0)?.totalBorrowedPrincipal ?? null
@@ -779,6 +781,7 @@ function calculateSchoolModel(school) {
     borrowing,
     annualFunding: upfrontFinancing?.rows || [],
     grantsAnnual,
+    firstYearGrant,
     familyAnnual,
     fundingInputsComplete,
     hasCostOverride,
@@ -978,6 +981,7 @@ function renderCollegeCostWorkspace() {
   setFormValue('costTransportation', overrides.transportation, 'Leave blank to preserve federal combined total');
   setFormValue('costPersonal', overrides.personalExpenses, 'Leave blank to preserve federal combined total');
   setFormValue('costGrants', overrides.grantsScholarships, '0');
+  setFormValue('costFirstYearGrant', overrides.firstYearGrant, 'Optional');
   setFormValue('costFamily', overrides.familyContribution, '0');
   setFormValue('costGrowthRate', school.cost.growthRate, model.history.rate != null ? (model.history.rate * 100).toFixed(1) : 'Enter rate');
 
@@ -1013,6 +1017,7 @@ function projectUpfrontCollegeCosts(model, familyAnnual = model?.familyAnnual) {
     startYear: model?.projectionStartYear,
     attendanceYears: model?.validYears,
     grantsAnnual: model?.grantsAnnual,
+    firstYearGrant: model?.firstYearGrant ?? 0,
     familyAnnual,
     loanApr: 0,
     interestAccruesInSchool: false,
@@ -1070,6 +1075,7 @@ function scenarioInputForSchool(school, projectionOverride = null) {
         startYear: model.projectionStartYear,
         attendanceYears: model.validYears || null,
         grantsAnnual: model.grantsAnnual,
+        ...(model.firstYearGrant > 0 ? { firstYearGrant: model.firstYearGrant } : {}),
         familyAnnual: model.familyAnnual
       },
       financing: {
@@ -1145,7 +1151,8 @@ const SCENARIO_MISSING_LABELS = {
   'college.baseYear': 'college cost base year',
   'college.startYear': 'college start year',
   'college.attendanceYears': 'years of attendance',
-  'college.grantsAnnual': 'grants / scholarships (enter $0 if none)',
+  'college.grantsAnnual': 'recurring grants / scholarships (enter $0 if none)',
+  'college.firstYearGrant': 'first-year-only grant amount',
   'college.familyAnnual': 'family contribution (enter $0 if none)',
   'loan.dependencyStatus': 'federal dependency status',
   'loan.priorFederalStudentPrincipal': 'prior federal student debt',

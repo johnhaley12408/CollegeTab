@@ -695,7 +695,8 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   background: var(--fl-ink);
 }
 .cost-aid-band label { padding: 23px; background: var(--fl-lime); }
-.cost-aid-band label:last-child { background: var(--fl-coral); }
+.cost-aid-band label:nth-child(2) { background: var(--fl-coral); }
+.cost-aid-band .cost-aid-once { grid-column: 1 / -1; background: #fffbef; }
 .cost-aid-band .money-input { border-bottom-color: rgba(23,23,23,.28); }
 .growth-band {
   display: grid;

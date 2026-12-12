@@ -445,6 +445,26 @@ function snapshot(doc) {
     value(aidPreview, 'compareAfterGrantsA') === '$1,000' && value(aidPreview, 'compareFundingGapA') === '$1,000',
     'Compare did not agree with the year-by-year financing need');
 
+  aidPreview.querySelector('a[data-route="colleges"]').click();
+  for (const [field, amount] of Object.entries({ grantsScholarships: 9000, firstYearGrant: 6000 })) {
+    const input = aidPreview.querySelector('#collegeCostForm').elements[field];
+    input.value = String(amount);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const newAidRows = [...annual.querySelectorAll('.annual-funding-year')]
+    .map(row => [...row.querySelectorAll('dd')].map(cell => cell.textContent));
+  assert(value(aidPreview, 'fundingOutput') === '$24,000' &&
+    JSON.stringify(newAidRows) === JSON.stringify([
+      ['$20,000', '$15,000', '$0', '$5,000'], ['$22,000', '$9,000', '$0', '$13,000']
+    ]), 'the optional award was lost or incorrectly repeated in year two');
+  const reloadedAid = await open('colleges', 'first-year-award-reload');
+  assert(reloadedAid.querySelector('#costFirstYearGrant').value === '6000' &&
+    value(reloadedAid, 'borrowingOutput') === '$18,000', 'the one-time grant did not survive reloading');
+  reloadedAid.querySelector('a[data-route="compare"]').click();
+  assert(value(reloadedAid, 'compareAfterGrantsA') === '$18,000' &&
+    value(reloadedAid, 'compareFundingGapA') === '$18,000', 'Compare ignored the one-time award');
+
   localStorage.setItem(currentKey, JSON.stringify(fixture));
   doc = await open('compare', 'two');
   assert(doc.querySelector('#compareDurationNote').hidden, 'equal attendance lengths displayed the mismatch warning');
@@ -649,7 +669,7 @@ function snapshot(doc) {
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');
-  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, invalid-input protection, combined tuition, and annual aid';
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, invalid-input protection, combined tuition, and recurring and one-time aid';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

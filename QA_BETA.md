@@ -12,7 +12,7 @@
 
 > Make a plan called *Practice offers* for one year of college. Find any two distinct universities by searching for their names. Use the first for Offer A and the second for Offer B. Use the fictional practice figures below, not the schools' prices. Then tell me which offer costs less after scholarships, how much is still unfunded at each school, and how you know. Don't enter career, loan, budget, or savings details.
 
-| Annual practice input | Offer A | Offer B |
+| Practice input | Offer A | Offer B |
 | --- | ---: | ---: |
 | Tuition override | $28,000 | $15,000 |
 | Required fees override | $2,000 | $3,000 |
@@ -20,7 +20,7 @@
 | Books and supplies | $1,000 | $1,000 |
 | Transportation | $500 | $500 |
 | Personal expenses | $500 | $500 |
-| Grants and scholarships | $27,000 | $10,000 |
+| Recurring grants and scholarships | $27,000 | $10,000 |
 | Family contribution | $13,000 | $13,000 |
 | Growth rate override | 0% | 0% |
 
