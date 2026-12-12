@@ -348,8 +348,20 @@ function snapshot(doc) {
   assert(schoolReady(doc, 'B').includes('SECOND MODEL OPTIONAL'), 'one finished school wrongly requires another');
   assert(value(doc, 'compareDebtA') === '$0', 'no-loan plan did not show $0');
 
+  assert(value(doc, 'compareYearsA') === '1 year' && value(doc, 'compareYearsB') === '—' &&
+    doc.querySelector('#compareDurationNote').hidden, 'a one-school plan implied a second attendance period');
+  localStorage.setItem(currentKey, JSON.stringify({
+    ...fixture, schools: [fixture.schools[0], { ...fixture.schools[1], cost: { ...fixture.schools[1].cost, years: '2' } }]
+  }));
+  const differentDurations = await open('compare', 'different-durations');
+  assert(value(differentDurations, 'compareYearsA') === '1 year' && value(differentDurations, 'compareYearsB') === '2 years' &&
+    value(differentDurations, 'compareTotalCostB') === '$58,000' && !differentDurations.querySelector('#compareDurationNote').hidden &&
+    differentDurations.querySelector('#compareMetrics').getAttribute('aria-describedby').includes('compareDurationNote'),
+    'programs of different lengths did not visibly distinguish their time periods and totals');
+  fits(differentDurations, 390, true);
   localStorage.setItem(currentKey, JSON.stringify(fixture));
   doc = await open('compare', 'two');
+  assert(doc.querySelector('#compareDurationNote').hidden, 'equal attendance lengths displayed the mismatch warning');
   assert(schoolReady(doc, 'A').includes('MODEL READY'), schoolReady(doc, 'A'));
   assert(schoolReady(doc, 'B').includes('MODEL READY'), schoolReady(doc, 'B'));
   const expected = snapshot(doc);
@@ -551,7 +563,7 @@ function snapshot(doc) {
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');
-  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, and archive retention';
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, and attendance context';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

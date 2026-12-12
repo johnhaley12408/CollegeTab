@@ -2,7 +2,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
-from playwright.sync_api import sync_playwright
+import re
+from playwright.sync_api import expect, sync_playwright
 
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -34,6 +35,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))
             result = page.locator("#test-result")
             print(f"WebKit {version}: {result.inner_text()}")
             assert result.get_attribute("data-test") == "passed", errors
+            workspace = page.frame_locator('iframe[title="CollegeTab test viewport"]')
+            workspace.locator('.mobile-bottom-nav a[data-route="compare"]').click()
+            comparison = workspace.get_by_role("table", name="School comparison")
+            expect(comparison.get_by_role("columnheader", name=re.compile(r"^School A"))).to_have_count(1)
+            expect(comparison.get_by_role("columnheader", name=re.compile(r"^School B"))).to_have_count(1)
+            attendance = comparison.get_by_role("row").filter(has_text="Planned attendance")
+            expect(attendance.get_by_role("rowheader", name="Planned attendance")).to_have_count(1)
+            expect(attendance.get_by_role("cell")).to_have_text(["—", "—"])
+            print("PASS: comparison table exposes school column headers, metric row headers, and cells")
             browser.close()
     finally:
         server.shutdown()

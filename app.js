@@ -1226,12 +1226,20 @@ function renderCompare() {
   renderScenarioReadiness($('#compareReadinessA'), a, bundleA, 'a');
   renderScenarioReadiness($('#compareReadinessB'), b, bundleB, 'b', resultA?.ready === true);
 
+  const compareYears = [];
   for (const [side, school, bundle] of [['A', a, bundleA], ['B', b, bundleB]]) {
     const costs = bundle.model || (school ? calculateSchoolModel(school) : null);
+    const years = costs?.validYears || null;
+    compareYears.push(years);
+    setMetric(`compareYears${side}`, years, value => value ? `${value} year${value === 1 ? '' : 's'}` : '—');
     setMetric(`compareTotalCost${side}`, costs?.projectedCost);
     setMetric(`compareAfterGrants${side}`, costs?.afterGrants);
     setMetric(`compareFundingGap${side}`, costs?.borrowing);
   }
+  const durationNote = $('#compareDurationNote');
+  const differentDurations = compareYears.every(Boolean) && compareYears[0] !== compareYears[1];
+  if (durationNote) durationNote.hidden = !differentDurations;
+  $('#compareMetrics')?.setAttribute('aria-describedby', differentDurations ? 'compareCostNote compareDurationNote' : 'compareCostNote');
 
   const map = [
     ['compareDebt', r => r.college.graduationDebt, formatMoneyOrDash],

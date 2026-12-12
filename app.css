@@ -256,6 +256,7 @@ body.app-page {
 .compare-picker .fl-select:disabled { opacity: .48; cursor: not-allowed; }
 .compare-vs { align-self: center; padding-bottom: 13px; color: var(--fl-muted); font-size: 9px; }
 
+.compare-duration-note { margin: 0; padding: 10px 16px; background: #f2e1a8; color: #322709; font-size: 13px; line-height: 1.5; }
 .compare-shell { background: var(--fl-ink); color: var(--fl-cream); padding: 24px; }
 .compare-row { display: grid; grid-template-columns: minmax(200px,.8fr) 1fr 1fr; gap: 1px; background: rgba(255,255,255,.13); border-bottom: 1px solid rgba(255,255,255,.08); }
 .compare-row > * { min-height: 67px; display: flex; align-items: center; padding: 18px; background: var(--fl-ink); }

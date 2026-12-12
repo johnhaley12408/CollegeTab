@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="design-system.css" />
-  <link rel="stylesheet" href="app.css?v=20261210.2" />
+  <link rel="stylesheet" href="app.css?v=20261212.1" />
 </head>
 <body class="app-page">
   <div class="app-field" aria-hidden="true"></div>
@@ -390,28 +390,30 @@
           <article id="compareReadinessB"></article>
         </div>
 
-        <div class="compare-shell compare-shell--scenario" aria-label="Scenario comparison metrics">
-          <div class="compare-row compare-row--head">
-            <span class="fl-mono">Metric</span>
-            <div id="compareHeadA"><b>School A</b><small>Add a college</small></div>
-            <div id="compareHeadB"><b>School B</b><small>Add a college</small></div>
+        <p id="compareDurationNote" class="compare-duration-note" hidden>The plans cover different numbers of years. The totals aren’t annual prices.</p>
+        <div class="compare-shell compare-shell--scenario" id="compareMetrics" role="table" aria-label="School comparison" aria-describedby="compareCostNote">
+          <div class="compare-row compare-row--head" role="row">
+            <span class="fl-mono" role="columnheader">Metric</span>
+            <div id="compareHeadA" role="columnheader"><b>School A</b><small>Add a college</small></div>
+            <div id="compareHeadB" role="columnheader"><b>School B</b><small>Add a college</small></div>
           </div>
-          <div class="compare-row"><span>Projected college cost</span><strong id="compareTotalCostA">—</strong><strong id="compareTotalCostB">—</strong></div>
-          <div class="compare-row"><span>Cost after grants and scholarships</span><strong id="compareAfterGrantsA">—</strong><strong id="compareAfterGrantsB">—</strong></div>
-          <div class="compare-row"><span>Funding gap after family contribution</span><strong id="compareFundingGapA">—</strong><strong id="compareFundingGapB">—</strong></div>
-          <div class="compare-row"><span>Student debt at graduation</span><strong id="compareDebtA">—</strong><strong id="compareDebtB">—</strong></div>
-          <div class="compare-row"><span>Federal student debt</span><strong id="compareFederalDebtA">—</strong><strong id="compareFederalDebtB">—</strong></div>
-          <div class="compare-row"><span>Private student debt</span><strong id="comparePrivateDebtA">—</strong><strong id="comparePrivateDebtB">—</strong></div>
-          <div class="compare-row"><span>Parent PLUS debt</span><strong id="compareParentDebtA">—</strong><strong id="compareParentDebtB">—</strong></div>
-          <div class="compare-row"><span>Expected starting salary</span><strong id="compareSalaryA">—</strong><strong id="compareSalaryB">—</strong></div>
-          <div class="compare-row"><span>First-year monthly take-home</span><strong id="compareTakeHomeA">—</strong><strong id="compareTakeHomeB">—</strong></div>
-          <div class="compare-row"><span>Student loan minimum once repayment is active</span><strong id="compareLoanPaymentA">—</strong><strong id="compareLoanPaymentB">—</strong></div>
-          <div class="compare-row"><span>Debt-free age</span><strong id="compareDebtFreeA">—</strong><strong id="compareDebtFreeB">—</strong></div>
-          <div class="compare-row compare-row--result"><span id="compareNetWorthLabel">Net worth at target age</span><strong id="compareNetWorthA">—</strong><strong id="compareNetWorthB">—</strong></div>
-          <div class="compare-row"><span id="compareFamilyOpportunityLabel">Family contribution future value at target age</span><strong id="compareFamilyOpportunityA">—</strong><strong id="compareFamilyOpportunityB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Planned attendance</span><strong role="cell" id="compareYearsA">—</strong><strong role="cell" id="compareYearsB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Projected college cost</span><strong role="cell" id="compareTotalCostA">—</strong><strong role="cell" id="compareTotalCostB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Cost after grants and scholarships</span><strong role="cell" id="compareAfterGrantsA">—</strong><strong role="cell" id="compareAfterGrantsB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Funding gap after family contribution</span><strong role="cell" id="compareFundingGapA">—</strong><strong role="cell" id="compareFundingGapB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Student debt at graduation</span><strong role="cell" id="compareDebtA">—</strong><strong role="cell" id="compareDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Federal student debt</span><strong role="cell" id="compareFederalDebtA">—</strong><strong role="cell" id="compareFederalDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Private student debt</span><strong role="cell" id="comparePrivateDebtA">—</strong><strong role="cell" id="comparePrivateDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Parent PLUS debt</span><strong role="cell" id="compareParentDebtA">—</strong><strong role="cell" id="compareParentDebtB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Expected starting salary</span><strong role="cell" id="compareSalaryA">—</strong><strong role="cell" id="compareSalaryB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">First-year monthly take-home</span><strong role="cell" id="compareTakeHomeA">—</strong><strong role="cell" id="compareTakeHomeB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Student loan minimum once repayment is active</span><strong role="cell" id="compareLoanPaymentA">—</strong><strong role="cell" id="compareLoanPaymentB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader">Debt-free age</span><strong role="cell" id="compareDebtFreeA">—</strong><strong role="cell" id="compareDebtFreeB">—</strong></div>
+          <div class="compare-row compare-row--result" role="row"><span role="rowheader" id="compareNetWorthLabel">Net worth at target age</span><strong role="cell" id="compareNetWorthA">—</strong><strong role="cell" id="compareNetWorthB">—</strong></div>
+          <div class="compare-row" role="row"><span role="rowheader" id="compareFamilyOpportunityLabel">Family contribution future value at target age</span><strong role="cell" id="compareFamilyOpportunityA">—</strong><strong role="cell" id="compareFamilyOpportunityB">—</strong></div>
         </div>
         <div class="compare-foot compare-foot--scenario">
-          <p>The first three cost rows cover all selected years. The funding gap is the amount still needed before loan fees and interest.<br><b>Important:</b> the net-worth difference is a modeled financial consequence under the assumptions entered—not a ranking of academic quality, fit, or life outcomes. State tax is a planning estimate and future tax law is unknowable.</p>
+          <div><p id="compareCostNote">The cost rows are totals over each school’s planned attendance. The funding gap is the amount still needed before loan fees and interest.</p><p><b>Important:</b> the net-worth difference is a modeled financial consequence under the assumptions entered—not a ranking of academic quality, fit, or life outcomes. State tax is a planning estimate and future tax law is unknowable.</p></div>
           <button class="fl-button fl-button--lime" type="button" id="editScenarioButton"><span>Edit scenario assumptions</span><span class="fl-button__arrow">→</span></button>
         </div>
       </section>
