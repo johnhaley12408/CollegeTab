@@ -678,6 +678,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
   padding: 22px;
   background: rgba(255,250,240,.72);
 }
+.cost-input-card--wide { grid-column: 1 / -1; }
 .cost-input-card small, .cost-aid-band small, .growth-band label small {
   display: block;
   margin-top: 9px;

@@ -24,6 +24,8 @@
 | Family contribution | $13,000 | $13,000 |
 | Growth rate override | 0% | 0% |
 
+If you’d rather enter one number for tuition and fees, use the combined override: $30,000 for Offer A or $18,000 for Offer B. Don’t add that amount on top of the separate figures.
+
 > Now refresh once and check the same figures. Make a second disposable practice plan, then reopen *Practice offers* from Saved plans. Are the two offers and your answers still there?
 
 ## Moderator's check (keep this separate until the task ends)

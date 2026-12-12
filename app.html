@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=DM+Mono:wght@300;400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="design-system.css" />
-  <link rel="stylesheet" href="app.css?v=20261212.2" />
+  <link rel="stylesheet" href="app.css?v=20261212.3" />
 </head>
 <body class="app-page">
   <div class="app-field" aria-hidden="true"></div>
@@ -293,7 +293,7 @@
 
           <div class="cost-integrity-note fl-notice">
             <span class="fl-notice__label">Data integrity</span>
-            <p>IPEDS/College Scorecard often combines <b>tuition + required fees</b> and combines <b>transportation + personal/other expenses</b>. CollegeTab keeps those federal totals intact until both component overrides are supplied, so the math never depends on a fabricated split.</p>
+            <p>IPEDS/College Scorecard often combines <b>tuition + required fees</b> and combines <b>transportation + personal/other expenses</b>. Enter combined tuition and fees as one figure when that’s what your offer lists. Otherwise, both separate overrides are needed before they replace a federal combined figure.</p>
           </div>
 
           <form class="cost-editor" id="collegeCostForm">
@@ -305,8 +305,9 @@
               <span class="source-chip">SOURCE</span>
             </div>
             <div class="cost-split-grid">
-              <label class="cost-input-card"><span class="fl-label">Tuition override</span><div class="money-input"><span>$</span><input id="costTuition" name="tuition" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="Leave blank to use federal combined total"></div><small>Enter only if you know tuition separately from required fees.</small></label>
-              <label class="cost-input-card"><span class="fl-label">Mandatory fees override</span><div class="money-input"><span>$</span><input id="costMandatoryFees" name="mandatoryFees" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Leave blank unless verified"></div><small>Tuition + fees overrides replace the federal combined figure only when both are entered.</small></label>
+              <label class="cost-input-card cost-input-card--wide"><span class="fl-label">Combined tuition + required fees override</span><div class="money-input"><span>$</span><input id="costTuitionFeesTotal" name="tuitionFeesTotal" type="number" min="0" max="350000" step="1" inputmode="numeric" aria-label="Combined tuition and required fees override" aria-describedby="tuitionEntryStatus"></div><small id="tuitionEntryStatus">If entered, this total replaces the federal figure and both separate entries below.</small></label>
+              <label class="cost-input-card"><span class="fl-label">Tuition override</span><div class="money-input"><span>$</span><input id="costTuition" name="tuition" type="number" min="0" max="250000" step="1" inputmode="numeric" placeholder="Leave blank to use federal combined total"></div><small>Use only if you know tuition separately from required fees.</small></label>
+              <label class="cost-input-card"><span class="fl-label">Mandatory fees override</span><div class="money-input"><span>$</span><input id="costMandatoryFees" name="mandatoryFees" type="number" min="0" max="100000" step="1" inputmode="numeric" placeholder="Leave blank unless verified"></div><small>Used only if the combined override is blank and both separate values are entered.</small></label>
             </div>
 
             <div class="cost-line cost-line--editable">

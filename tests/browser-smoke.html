@@ -242,6 +242,17 @@ function snapshot(doc) {
   assert(!backupCostForm.elements.roomBoard.hasAttribute('aria-invalid') &&
     !backupCostForm.elements.growthRate.hasAttribute('aria-invalid'),
     'valid corrections did not clear the error state');
+  enterBackupCost('tuitionFeesTotal', 19000);
+  assert(value(fallbackPage, 'annualCostOutput') === '$31,000' &&
+    value(fallbackPage, 'tuitionEntryStatus').includes('$19,000') &&
+    JSON.parse(localStorage.getItem(currentKey)).schools[0].cost.overrides.tuitionFeesTotal === 19000,
+    'combined tuition override was not saved, replaced the wrong amount, or double-counted the separate entries');
+  enterBackupCost('tuitionFeesTotal', 0);
+  assert(value(fallbackPage, 'annualCostOutput') === '$12,000',
+    'explicit zero combined tuition and fees was treated as blank');
+  enterBackupCost('tuitionFeesTotal', '');
+  assert(value(fallbackPage, 'annualCostOutput') === '$30,000' && value(fallbackPage, 'tuitionEntryStatus').includes('both separate'),
+    'clearing the combined override did not restore the two separate entries');
   fallbackPage.querySelector('a[data-route="compare"]').click();
   assert(value(fallbackPage, 'compareTotalCostA') === '$120,000' &&
     value(fallbackPage, 'compareAfterGrantsA') === '$72,000' &&
@@ -270,7 +281,7 @@ function snapshot(doc) {
   const oakland = await searchBackup('Northeastern University Oakland', '118888');
   assert(oakland && oakland.textContent.includes('Oakland, CA'), 'backup did not distinguish the Oakland campus');
   oakland.click();
-  applyOffer({ tuition: 28000, mandatoryFees: 2000, roomBoard: 8000, grantsScholarships: 27000 });
+  applyOffer({ tuitionFeesTotal: 30000, roomBoard: 8000, grantsScholarships: 27000 });
   const storrsCard = fallbackPage.querySelector('[data-select-school="ipeds-129020"]');
   storrsCard.focus();
   press(storrsCard, 'Enter');
@@ -608,7 +619,7 @@ function snapshot(doc) {
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');
-  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, and invalid-input protection';
+  result.textContent = 'PASS: offers, editing, phone comparison, retries, two-tab saves, archive retention, attendance context, navigation focus, invalid-input protection, and combined tuition';
   result.dataset.test = 'passed';
 })().catch(error => {
   result.textContent = 'FAIL: ' + error.message;

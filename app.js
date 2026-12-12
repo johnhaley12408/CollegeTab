@@ -253,6 +253,7 @@ function normalizeSchool(school) {
       years: VALID_YEARS.has(yearsCandidate) ? yearsCandidate : '',
       growthRate: nullableRate(rawCost.growthRate),
       overrides: {
+        tuitionFeesTotal: nullableMoney(rawOverrides.tuitionFeesTotal, 350000),
         tuition: nullableMoney(rawOverrides.tuition),
         mandatoryFees: nullableMoney(rawOverrides.mandatoryFees, 100000),
         roomBoard: nullableMoney(rawOverrides.roomBoard, 150000),
@@ -716,7 +717,7 @@ function calculateSchoolModel(school) {
   const overrides = school?.cost?.overrides || {};
   const splitTuition = overrides.tuition != null && overrides.mandatoryFees != null;
   const splitOther = overrides.transportation != null && overrides.personalExpenses != null;
-  const tuitionFees = splitTuition ? overrides.tuition + overrides.mandatoryFees : source.tuitionFees;
+  const tuitionFees = overrides.tuitionFeesTotal ?? (splitTuition ? overrides.tuition + overrides.mandatoryFees : source.tuitionFees);
   const roomBoard = overrides.roomBoard != null ? overrides.roomBoard : source.roomBoard;
   const booksSupplies = overrides.booksSupplies != null ? overrides.booksSupplies : source.booksSupplies;
   const otherExpenses = splitOther ? overrides.transportation + overrides.personalExpenses : source.otherCombined;
@@ -727,7 +728,7 @@ function calculateSchoolModel(school) {
   const growthRate = school?.cost?.growthRate != null ? school.cost.growthRate / 100 : history.rate;
   const years = Number(school?.cost?.years || plan.profile.yearsEnrolled || inferSchoolYears(school?.record) || 0);
   const validYears = Number.isInteger(years) && years >= 1 && years <= 8 ? years : 0;
-  const hasCostOverride = splitTuition || overrides.roomBoard != null || overrides.booksSupplies != null || splitOther;
+  const hasCostOverride = overrides.tuitionFeesTotal != null || splitTuition || overrides.roomBoard != null || overrides.booksSupplies != null || splitOther;
   const sourceYears = [source.tuitionSource, source.roomSource, source.booksSource, source.otherSource]
     .map(sourceAcademicStartYear)
     .filter(Number.isInteger);
@@ -873,6 +874,11 @@ function renderSourceLedger(school, model) {
 function renderCostOutputs(school = plan.schools.find(item => item.id === selectedSchoolId)) {
   if (!school) return;
   const model = calculateSchoolModel(school);
+  $('#tuitionEntryStatus').textContent = school.cost.overrides.tuitionFeesTotal != null
+    ? `Using the combined override: ${formatMoneyOrDash(model.tuitionFees)}. Clear it to use the separate entries or federal figure.`
+    : model.splitTuition ? 'Using both separate overrides below.'
+      : model.source.tuitionFees != null ? 'Using the federal tuition and fees figure above.'
+        : 'No federal tuition figure is available. Enter the combined amount or fill in both separate fields.';
   $('#annualCostOutput').textContent = formatMoneyOrDash(model.annualCost);
   $('#annualCostNote').textContent = model.complete
     ? `${school.cost.residency === 'out_of_state' ? 'Out-of-state' : 'In-state'} · ${school.cost.living === 'oncampus' ? 'on campus' : school.cost.living === 'offcampus' ? 'off campus' : 'with family'}${model.hasCostOverride ? ' · includes user override(s), treated as current-year values' : model.source.alignedAcademicYear ? ` · latest complete federal year ${model.source.alignedAcademicYear}` : ' · latest available federal values'}.`
@@ -941,7 +947,8 @@ function renderCollegeCostWorkspace() {
   $('#otherCombinedSource').textContent = sourceText(model.source.otherSource);
 
   const overrides = school.cost.overrides;
-  setFormValue('costTuition', overrides.tuition, 'Leave blank to use federal combined total');
+  setFormValue('costTuitionFeesTotal', overrides.tuitionFeesTotal, 'Leave blank if not using a combined amount');
+  setFormValue('costTuition', overrides.tuition, 'Leave blank if using a combined amount');
   setFormValue('costMandatoryFees', overrides.mandatoryFees, 'Leave blank unless verified');
   setFormValue('costRoomBoard', overrides.roomBoard ?? model.source.roomBoard, model.source.roomBoard == null ? 'No federal value — enter override' : '');
   setFormValue('costBooks', overrides.booksSupplies ?? model.source.booksSupplies, model.source.booksSupplies == null ? 'No federal value — enter override' : '');
@@ -2244,7 +2251,7 @@ $('#collegeCostForm')?.addEventListener('input', event => {
   const name = event.target.name;
   if (name === 'growthRate') school.cost.growthRate = nullableRate(event.target.value);
   else if (Object.hasOwn(school.cost.overrides, name)) {
-    const caps = { mandatoryFees: 100000, roomBoard: 150000, booksSupplies: 50000, transportation: 75000, personalExpenses: 75000 };
+    const caps = { tuitionFeesTotal: 350000, mandatoryFees: 100000, roomBoard: 150000, booksSupplies: 50000, transportation: 75000, personalExpenses: 75000 };
     school.cost.overrides[name] = nullableMoney(event.target.value, caps[name] || 250000);
   }
   renderCostOutputs(school);
