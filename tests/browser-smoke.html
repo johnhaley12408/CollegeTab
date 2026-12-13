@@ -709,13 +709,18 @@ function snapshot(doc) {
   };
   try {
     doc.querySelector('#newPlanForm').requestSubmit();
+    const message = doc.querySelector('#newPlanError');
+    assert(!message.hidden && message.getAttribute('role') === 'alert' &&
+      message.textContent.includes('Your current plan is still open') &&
+      doc.querySelector('#newPlanNameInput').value === 'After full archive',
+      'new-plan failure did not show an in-dialog warning or retain the retry input');
     assert(doc.querySelector('#newPlanDialog').open && localStorage.getItem(currentKey) === newerCurrent &&
       localStorage.getItem(savedKey) === beforeArchive, 'a full browser store dropped a plan or replaced the active one');
   } finally {
     archiveStorage.setItem = originalArchiveWrite;
   }
   doc.querySelector('#newPlanForm').requestSubmit();
-  assert(JSON.parse(localStorage.getItem(currentKey)).name === 'After full archive' &&
+  assert(!doc.querySelector('#newPlanDialog').open && JSON.parse(localStorage.getItem(currentKey)).name === 'After full archive' &&
     JSON.parse(localStorage.getItem(savedKey)).map(plan => plan.id).join('|') ===
       [JSON.parse(newerCurrent).id, ...olderPlans.map(plan => plan.id)].join('|'),
     'archiving another plan did not retain all 20 existing records');

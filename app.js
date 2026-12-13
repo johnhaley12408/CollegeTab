@@ -2049,6 +2049,7 @@ document.addEventListener('click', event => {
 
   if (event.target.closest('[data-new-plan]')) {
     $('#newPlanNameInput').value = '';
+    $('#newPlanError').hidden = true;
     openDialog('newPlanDialog');
   }
 });
@@ -2604,7 +2605,10 @@ $('#savingsForm')?.addEventListener('submit', event => {
 $('#newPlanForm')?.addEventListener('submit', event => {
   event.preventDefault();
   const name = $('#newPlanNameInput').value.trim().slice(0, 60);
-  if (!switchCurrentPlan(freshPlan(name || 'Untitled plan', { applyDefaults: true }))) return;
+  if (!switchCurrentPlan(freshPlan(name || 'Untitled plan', { applyDefaults: true }))) {
+    showPlanWriteError('#newPlanError');
+    return;
+  }
   closeDialog('newPlanDialog');
   setOnboardingStep(1);
   setRoute('onboarding', { pushHash: true });

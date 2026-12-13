@@ -337,6 +337,7 @@ body.app-page {
 .dialog-card h2 { margin: 55px 0 15px; font: 400 clamp(42px,6vw,72px)/.85 var(--fl-font-display); letter-spacing: -.065em; }
 .dialog-card h2 span { color: var(--fl-blue); }
 .dialog-card > p { max-width: 560px; margin: 0 0 30px; font-size: 12px; line-height: 1.55; font-weight: 600; }
+.dialog-card > .dialog-error { margin: 10px 0 0; padding: 8px 10px; color: #7a2020; background: #fff0e9; border-left: 3px solid #a33d30; }
 .dialog-actions { display: flex; justify-content: flex-end; align-items: center; gap: 22px; margin-top: 34px; }
 
 .toast { position: fixed; z-index: 120; right: 24px; bottom: 24px; max-width: min(390px, calc(100% - 48px)); padding: 14px 16px; background: var(--fl-ink); color: var(--fl-cream); font: 500 10px/1.4 var(--fl-font-mono); transform: translateY(30px); opacity: 0; pointer-events: none; transition: opacity var(--fl-base) ease, transform var(--fl-base) var(--fl-ease); }

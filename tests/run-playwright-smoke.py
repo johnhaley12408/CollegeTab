@@ -158,7 +158,10 @@ def check_storage_read_failure(browser, origin):
         page.locator('.saved-toolbar [data-new-plan]').click()
         page.locator("#newPlanNameInput").fill("Must not replace the archive")
         page.locator("#newPlanForm").evaluate("(form) => form.requestSubmit()")
-        expect(page.locator("#newPlanDialog")).to_be_visible()
+        dialog = page.get_by_role("dialog", name=re.compile(r"^start clean", re.IGNORECASE))
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_role("alert")).to_contain_text("Saving is paused")
+        expect(dialog.locator("#newPlanNameInput")).to_have_value("Must not replace the archive")
         assert page.evaluate(snapshot) == before
         page.goto(origin + "/app.html?smoke=recovered-store#saved")
         expect(notice).to_be_hidden()
