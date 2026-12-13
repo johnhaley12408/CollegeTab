@@ -29,7 +29,7 @@ def check_keyboard(browser, origin):
 
         page.route(backup, fail_backup)
         page.goto(origin + "/app.html#colleges")
-        menu = page.get_by_role("button", name="Menu", exact=True)
+        menu = page.get_by_role("button", name=re.compile(r"^menu$", re.IGNORECASE))
         rail = page.locator("#appRail")
         college_link = rail.locator('a[data-route="colleges"]')
         expect(rail).to_have_js_property("inert", True)
@@ -51,7 +51,7 @@ def check_keyboard(browser, origin):
         search = page.locator("#collegeSearchInput")
         query = "University of Connecticut"
         search.fill(query)
-        retry = page.get_by_role("button", name="Retry search")
+        retry = page.get_by_role("button", name=re.compile(r"^retry search$", re.IGNORECASE))
         expect(retry).to_be_visible()
         search.press("ArrowDown")
         expect(retry).to_be_focused()
