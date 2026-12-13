@@ -2,6 +2,7 @@ import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 import re
@@ -179,33 +180,28 @@ def check_storage_read_failure(browser, origin):
         context.close()
 
 
-parser = argparse.ArgumentParser(description="Run the same isolated CollegeTab fixture in WebKit or Firefox.")
-parser.add_argument("engine", choices=("webkit", "firefox"), nargs="?", default="webkit")
-engine = parser.parse_args().engine
-name = {"webkit": "WebKit", "firefox": "Firefox"}[engine]
-root = Path(__file__).resolve().parents[1]
-with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))) as server:
-    thread = Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    try:
-        with sync_playwright() as p:
-            browser = getattr(p, engine).launch()
-            version = browser.version
-            origin = f"http://127.0.0.1:{server.server_port}"
-            context = browser.new_context(viewport={"width": 1280, "height": 1000}, service_workers="block")
-            unexpected, school_lookups = isolate_and_check_requests(context, origin)
-            page = context.new_page()
+def check_fixture_and_restart(browser_type, origin, label):
+    # A disposable disk-backed profile models closing the browser, not simply
+    # reloading the app or restoring cookies into a new in-memory context.
+    options = {"viewport": {"width": 1280, "height": 1000}, "service_workers": "block"}
+    snapshot = """() => ['currentPlan', 'savedPlans'].map(
+        key => localStorage.getItem('collegetab.' + key + '.v1'))"""
+    with TemporaryDirectory(prefix="collegetab-persistent-") as profile:
+        first = browser_type.launch_persistent_context(profile, **options)
+        try:
+            unexpected, school_lookups = isolate_and_check_requests(first, origin)
+            page = first.pages[0] if first.pages else first.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(origin + "/tests/browser-smoke.html")
+            result = page.locator("#test-result")
             try:
                 page.locator("#test-result[data-test]").wait_for(timeout=25000)
             except Exception:
                 print("Browser errors:", errors)
-                print("Fixture status:", page.locator("#test-result").text_content(timeout=1000))
+                print("Fixture status:", result.text_content(timeout=1000))
                 raise
-            result = page.locator("#test-result")
-            print(f"{name} {version}: {result.inner_text()}")
+            print(f"{label}: {result.inner_text()}")
             assert result.get_attribute("data-test") == "passed", errors
             workspace = page.frame_locator('iframe[title="CollegeTab test viewport"]')
             workspace.locator('.mobile-bottom-nav a[data-route="compare"]').click()
@@ -218,10 +214,49 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))
             print("PASS: comparison table exposes school column headers, metric row headers, and cells")
             assert not unexpected and not school_lookups, (unexpected, school_lookups)
             print("PASS: no plan uploads during the synthetic create, edit, compare, and reopen walkthrough")
-            context.close()
+            before = page.evaluate(snapshot)
+        finally:
+            first.close()
+
+        reopened = browser_type.launch_persistent_context(profile, **options)
+        try:
+            unexpected, school_lookups = isolate_and_check_requests(reopened, origin)
+            page = reopened.pages[0] if reopened.pages else reopened.new_page()
+            page.goto(origin + "/app.html#saved")
+            saved = page.locator("#savedList")
+            expect(saved.locator(".saved-item")).to_have_count(22)
+            expect(saved).to_contain_text("After full archive")
+            expect(saved).to_contain_text("Newer saved plan")
+            assert page.evaluate(snapshot) == before, "restarting browser or opening Saved plans rewrote the plan"
+            saved.locator('[data-load-plan="archived-fixture-19"]').click()
+            expect(page.locator("#railPlanName")).to_have_text("Archived practice plan 19")
+            page.locator('#appRail [data-route="compare"]').click()
+            expect(page.locator("#compareAfterGrantsA")).to_have_text("$13,000")
+            expect(page.locator("#compareFundingGapB")).to_have_text("$6,000")
+            assert not unexpected and not school_lookups, (unexpected, school_lookups)
+            print("PASS: current plan and all 21 archives survived a full browser restart; an archived comparison reopened unchanged")
+        finally:
+            reopened.close()
+
+
+parser = argparse.ArgumentParser(description="Run the same isolated CollegeTab fixture in WebKit or Firefox.")
+parser.add_argument("engine", choices=("webkit", "firefox"), nargs="?", default="webkit")
+engine = parser.parse_args().engine
+name = {"webkit": "WebKit", "firefox": "Firefox"}[engine]
+root = Path(__file__).resolve().parents[1]
+with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))) as server:
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as p:
+            browser_type = getattr(p, engine)
+            browser = browser_type.launch()
+            origin = f"http://127.0.0.1:{server.server_port}"
+            label = f"{name} {browser.version}"
             check_keyboard(browser, origin)
             check_storage_read_failure(browser, origin)
             browser.close()
+            check_fixture_and_restart(browser_type, origin, label)
     finally:
         server.shutdown()
         thread.join()
