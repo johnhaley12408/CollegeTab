@@ -38,4 +38,6 @@ If you’d rather enter one number for tuition and fees, use the combined overri
 
 The school with the higher sticker price has the lower after-grant cost. The $6,000 is a funding gap, not a loan balance or payment. Repayment estimates should remain blank without a complete scenario. If school search falls back to IPEDS, identity may be available with cost fields blank; the fictional overrides should still work.
 
+After the comparison is saved and reopened on a physical phone, rotate it to landscape and back. The same two school totals and funding gaps should stay reachable and unchanged. This is separate from the automated viewport check.
+
 Observe the first point of confusion before giving help. Mark whether the tester answered both questions correctly without coaching, whether both columns stayed visible in portrait, and whether the numbers survived refresh and reopening. If a step fails, note the label or exact error and whether it can be repeated. Keep notes anonymous. A pass here is evidence for tester readiness, not authorization to share, deploy, or decide pricing.

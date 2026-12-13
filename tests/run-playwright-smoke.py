@@ -180,6 +180,42 @@ def check_storage_read_failure(browser, origin):
         context.close()
 
 
+def check_compare_rotation(page, snapshot):
+    # Resizing a viewport is not a physical-phone test. It catches totals
+    # moving out of the viewport or being covered by sticky bars on rotation.
+    before = page.evaluate(snapshot)
+    for width, height in ((390, 844), (667, 375), (390, 844)):
+        page.set_viewport_size({"width": width, "height": height})
+        for a, b, values in (
+            ("#compareAfterGrantsA", "#compareAfterGrantsB", ("$13,000", "$19,000")),
+            ("#compareFundingGapA", "#compareFundingGapB", ("$0", "$6,000")),
+        ):
+            expect(page.locator(a)).to_have_text(values[0])
+            expect(page.locator(b)).to_have_text(values[1])
+            layout = page.evaluate("""([a, b]) => {
+                const cells = [document.querySelector(a), document.querySelector(b)];
+                cells[0].parentElement.scrollIntoView({block: 'center', behavior: 'instant'});
+                const bounds = cells.map(cell => cell.getBoundingClientRect());
+                const visible = bounds.map((r, i) => {
+                    const x = (r.left + r.right) / 2;
+                    const y = (r.top + r.bottom) / 2;
+                    return r.left >= -1 && r.right <= innerWidth + 1 &&
+                        r.top >= 0 && r.bottom <= innerHeight &&
+                        cells[i].contains(document.elementFromPoint(x, y));
+                });
+                return {
+                    sameRow: Math.abs(bounds[0].top - bounds[1].top) <= 1,
+                    sideBySide: bounds[0].right <= bounds[1].left + 1,
+                    visible,
+                    pageFits: document.documentElement.scrollWidth <= innerWidth + 1
+                };
+            }""", [a, b])
+            assert layout == {"sameRow": True, "sideBySide": True, "visible": [True, True],
+                              "pageFits": True}, (width, height, a, layout)
+        assert page.evaluate(snapshot) == before, "rotation rewrote the saved plan"
+    print("PASS: portrait to landscape and back preserves both visible totals and saved data")
+
+
 def check_fixture_and_restart(browser_type, origin, label):
     # A disposable disk-backed profile models closing the browser, not simply
     # reloading the app or restoring cookies into a new in-memory context.
@@ -233,6 +269,7 @@ def check_fixture_and_restart(browser_type, origin, label):
             page.locator('#appRail [data-route="compare"]').click()
             expect(page.locator("#compareAfterGrantsA")).to_have_text("$13,000")
             expect(page.locator("#compareFundingGapB")).to_have_text("$6,000")
+            check_compare_rotation(page, snapshot)
             assert not unexpected and not school_lookups, (unexpected, school_lookups)
             print("PASS: current plan and all 21 archives survived a full browser restart; an archived comparison reopened unchanged")
         finally:
