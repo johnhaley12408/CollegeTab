@@ -23,6 +23,8 @@ GitHub CI runs the same fixture in Chrome, WebKit, and Firefox. To repeat the la
 
 For owner approvals, phone testing, and preserving saved plans during recovery, see the [release checklist](RELEASE_CHECKLIST.md).
 
+To make a local desktop ZIP from a reviewed commit in your clone, run `python scripts/build-desktop-preview.py <commit> CollegeTab-preview.zip`. The builder uses committed files only. The ZIP includes a Python 3 launcher, a build ID and file checksums. It does not upload or deploy anything.
+
 ## Main files
 
 - `index.html` — public landing page
