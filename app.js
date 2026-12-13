@@ -2081,8 +2081,8 @@ function renderCollegeSearchResults(payload = { results: [], source: 'none' }, q
     return;
   }
   if (payload.error && !results.length && payload.source !== 'bundled IPEDS directory') {
-    shell.innerHTML = `<div class="college-search-message college-search-message--error"><strong>FEDERAL SEARCH UNAVAILABLE.</strong><span>${escapeHtml(payload.error?.message || String(payload.error))}</span><small>CollegeTab will not invent a college record. Check the connection or configure a production College Scorecard API key.</small></div>`;
-    state.textContent = 'UNAVAILABLE';
+    shell.innerHTML = '<div class="college-search-message college-search-message--error"><strong>SCHOOL SEARCH UNAVAILABLE</strong><span>Check your connection and try again. Schools already in your plan are still available.</span><button class="fl-button fl-button--quiet college-search-retry" type="button" data-retry-college-search>Retry search</button></div>';
+    state.textContent = 'SEARCH UNAVAILABLE';
     return;
   }
   if (!results.length) {
@@ -2130,7 +2130,8 @@ async function runCollegeSearch(query) {
     if (token !== collegeSearchToken || activeQuery !== clean) return;
     renderCollegeSearchResults(payload, clean);
   } catch (error) {
-    if (token !== collegeSearchToken) return;
+    const activeQuery = String($('#collegeSearchInput')?.value || '').trim().replace(/\s+/g, ' ');
+    if (token !== collegeSearchToken || activeQuery !== clean) return;
     renderCollegeSearchResults({ results: [], error }, clean);
   }
 }
@@ -2211,11 +2212,16 @@ $('#collegeSearchInput')?.addEventListener('input', event => {
 
 $('#collegeSearchInput')?.addEventListener('keydown', event => {
   if (event.key !== 'ArrowDown') return;
-  const first = $('#collegeSearchResults .college-search-result:not(:disabled)');
+  const first = $('#collegeSearchResults .college-search-result:not(:disabled), #collegeSearchResults [data-retry-college-search]');
   if (first) { event.preventDefault(); first.focus(); }
 });
 
 $('#collegeSearchResults')?.addEventListener('keydown', event => {
+  if (event.target.closest('[data-retry-college-search]') && ['ArrowUp', 'Escape'].includes(event.key)) {
+    event.preventDefault();
+    $('#collegeSearchInput')?.focus();
+    return;
+  }
   const button = event.target.closest('[data-search-result]');
   if (!button || !['ArrowDown', 'ArrowUp', 'Escape'].includes(event.key)) return;
   const enabled = $$('[data-search-result]:not(:disabled)', event.currentTarget);
@@ -2229,6 +2235,15 @@ $('#collegeSearchResults')?.addEventListener('keydown', event => {
 });
 
 $('#collegeSearchResults')?.addEventListener('click', event => {
+  if (event.target.closest('[data-retry-college-search]')) {
+    const input = $('#collegeSearchInput');
+    if (input) {
+      clearTimeout(collegeSearchTimer);
+      input.focus();
+      runCollegeSearch(input.value);
+    }
+    return;
+  }
   const button = event.target.closest('[data-search-result]');
   if (!button || button.disabled) return;
   const record = lastCollegeSearchResults[Number(button.dataset.searchResult)];

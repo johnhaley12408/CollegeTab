@@ -543,7 +543,7 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 
 .college-search-message { display: grid; gap: 5px; padding: 22px 30px; color: #aaa59c; font: 500 9px/1.55 var(--fl-font-mono); }
 .college-search-message--error strong { color: var(--fl-coral); font-size: 10px; }
-.college-search-message--error small { color: #858078; }
+.college-search-retry { justify-self: start; min-height: 44px; }
 
 .shortlist-bar { margin-top: 18px; }
 .shortlist-help { color: #8d8981; font-size: 8px; max-width: 330px; line-height: 1.45; text-align: right; }

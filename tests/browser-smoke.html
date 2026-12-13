@@ -159,6 +159,56 @@ function snapshot(doc) {
   const bundledResponse = await fetch('../data/ipeds-2025-identity.json');
   assert(bundledResponse.ok, 'bundled directory not served: ' + bundledResponse.status);
   const bundledJson = await bundledResponse.text();
+  // Simulate a cold transport failure, including the local backup request.
+  // Then restore the backup, while the live provider remains unreachable.
+  const offlinePage = await open('colleges', 'offline-retry');
+  const offlineWindow = frame.contentWindow;
+  Object.defineProperty(offlineWindow, 'indexedDB', { configurable: true, value: undefined });
+  const realOfflineFetch = offlineWindow.fetch.bind(offlineWindow);
+  let backupReachable = false;
+  let backupAttempts = 0;
+  offlineWindow.fetch = (url, options) => {
+    if (String(url).startsWith(offlineWindow.CollegeTabData.API_BASE)) {
+      return Promise.reject(new TypeError('Fixture transport disconnected'));
+    }
+    if (url === 'data/ipeds-2025-identity.json') {
+      backupAttempts++;
+      return backupReachable
+        ? Promise.resolve(new offlineWindow.Response(bundledJson, { status: 200 }))
+        : Promise.reject(new TypeError('Fixture backup transport disconnected'));
+    }
+    return realOfflineFetch(url, options);
+  };
+  const offlineInput = offlinePage.querySelector('#collegeSearchInput');
+  const offlineResults = offlinePage.querySelector('#collegeSearchResults');
+  const offlinePlanBefore = localStorage.getItem(currentKey);
+  const waitFor = async (find, message) => {
+    for (let tries = 0; tries < 80; tries++) {
+      const found = find();
+      if (found) return found;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    throw Error(message + ': ' + offlineResults.textContent.trim().slice(0, 220));
+  };
+  offlineInput.value = 'University of Connecticut';
+  offlineInput.dispatchEvent(new Event('input', { bubbles: true }));
+  const retry = await waitFor(() => offlineResults.querySelector('[data-retry-college-search]'), 'no retry after a cold network failure');
+  assert(value(offlinePage, 'collegeSearchState') === 'SEARCH UNAVAILABLE' &&
+    !offlineResults.querySelector('[data-search-result]') &&
+    !offlineResults.textContent.includes('Fixture transport') &&
+    localStorage.getItem(currentKey) === offlinePlanBefore,
+    'network failure showed a false match, technical error, or rewrote the plan');
+  offlineInput.focus();
+  offlineInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+  assert(offlinePage.activeElement === retry, 'retry cannot be reached from the search input');
+  backupReachable = true;
+  retry.click();
+  const recovered = await waitFor(() => offlineResults.querySelector('[data-search-result]'), 'retry did not restore backup results');
+  assert(backupAttempts === 2 && offlinePage.activeElement === offlineInput &&
+    offlineInput.value === 'University of Connecticut' &&
+    recovered.textContent.includes('tuition + fees unavailable') &&
+    value(offlinePage, 'collegeSearchState').includes('IPEDS BACKUP') &&
+    localStorage.getItem(currentKey) === offlinePlanBefore, 'retry lost focus, the query, or the original plan');
   const fallbackPage = await open('colleges', 'fallback-search');
   const fallbackWindow = frame.contentWindow;
   // A fresh profile contributes no cache entries. Avoid Chromium virtual time
