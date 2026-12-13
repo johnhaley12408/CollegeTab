@@ -21,6 +21,8 @@ The [10-minute tester walkthrough](QA_BETA.md) checks the real decision on a phy
 
 GitHub CI runs the same fixture in Chrome, WebKit, and Firefox. To repeat the latter two locally, install `playwright==1.58.0` in a test environment, run `python -m playwright install webkit firefox`, then run `python tests/run-playwright-smoke.py webkit` or `python tests/run-playwright-smoke.py firefox`. These test desktop browser engines and narrow viewports, not physical iPhones or Safari.
 
+For owner approvals, phone testing, and preserving saved plans during recovery, see the [release checklist](RELEASE_CHECKLIST.md).
+
 ## Main files
 
 - `index.html` — public landing page
