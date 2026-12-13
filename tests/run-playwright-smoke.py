@@ -135,7 +135,7 @@ def check_storage_read_failure(browser, origin):
         snapshot = """() => ['currentPlan', 'savedPlans'].map(
             key => localStorage.getItem('collegetab.' + key + '.v1'))"""
         before = page.evaluate(snapshot)
-        page.add_init_script("""() => {
+        page.add_init_script("""(() => {
             if (!location.search.includes('smoke=blocked-store')) return;
             const get = Storage.prototype.getItem;
             Storage.prototype.getItem = function(key) {
@@ -143,7 +143,7 @@ def check_storage_read_failure(browser, origin):
                 return get.call(this, key);
             };
             window.restoreStorageForFixture = () => { Storage.prototype.getItem = get; };
-        }""")
+        })();""")
         page.goto(origin + "/app.html?smoke=blocked-store#saved")
         notice = page.locator("#planStorageNotice")
         saved_list = page.locator("#savedList")
