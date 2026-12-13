@@ -44,18 +44,33 @@ function readStorage(key, fallback = null) {
 
 const PLAN_STORAGE_KEYS = [CURRENT_PLAN_KEY, SAVED_PLANS_KEY];
 const PLAN_CHANGED_ELSEWHERE = 'Another tab changed the saved plans. Saving is paused here. Note any unsaved edits, then refresh this tab.';
+const PLAN_READ_FAILED = 'CollegeTab couldn’t read your saved plans. Saving is paused so nothing is overwritten. Note any unsaved edits before reopening in the same browser.';
 let planStorageOutdated = false;
+let planStorageReadFailed = false;
+
+function planStorageIssue() {
+  return planStorageReadFailed ? PLAN_READ_FAILED : planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : '';
+}
+
+function showPlanStorageNotice() {
+  const message = planStorageIssue();
+  const notice = $('#planStorageNotice');
+  if (!message || !notice) return;
+  notice.textContent = message;
+  notice.hidden = false;
+  markSaveFailed();
+}
 
 function checkPlanStorage() {
-  if (planStorageOutdated) return false;
-  if (PLAN_STORAGE_KEYS.every(key => localStorage.getItem(key) === planStorageSnapshot.get(key))) return true;
-  planStorageOutdated = true;
-  const notice = $('#planStorageNotice');
-  if (notice) {
-    notice.hidden = false;
-    notice.textContent = PLAN_CHANGED_ELSEWHERE;
+  if (planStorageIssue()) return false;
+  try {
+    if (PLAN_STORAGE_KEYS.every(key => localStorage.getItem(key) === planStorageSnapshot.get(key))) return true;
+    planStorageOutdated = true;
+  } catch {
+    planStorageReadFailed = true;
+    renderSaved();
   }
-  markSaveFailed();
+  showPlanStorageNotice();
   return false;
 }
 
@@ -356,12 +371,25 @@ function normalizePlan(input) {
 
 migrateLegacyStorage();
 
-const planStorageSnapshot = new Map(PLAN_STORAGE_KEYS.map(key => {
-  try { return [key, localStorage.getItem(key)]; } catch { return [key, null]; }
-}));
-const storedCurrent = safeParse(planStorageSnapshot.get(CURRENT_PLAN_KEY), null);
+const planStorageSnapshot = new Map();
+
+function readPlanStorageAtStartup(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    planStorageSnapshot.set(key, raw);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw);
+    const valid = key === SAVED_PLANS_KEY ? Array.isArray(parsed)
+      : parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
+    if (valid) return parsed;
+  } catch { /* Block writes rather than interpreting an unreadable record as empty. */ }
+  planStorageReadFailed = true;
+  return null;
+}
+
+const storedCurrent = readPlanStorageAtStartup(CURRENT_PLAN_KEY);
 let plan = storedCurrent ? normalizePlan(storedCurrent) : freshPlan('Untitled plan', { applyDefaults: true });
-let savedPlans = safeParse(planStorageSnapshot.get(SAVED_PLANS_KEY), []);
+let savedPlans = readPlanStorageAtStartup(SAVED_PLANS_KEY) || [];
 if (!Array.isArray(savedPlans)) savedPlans = [];
 savedPlans = savedPlans.filter(item => item && typeof item === 'object').map(normalizePlan).filter(hasMeaningfulPlanData);
 let onboardingStep = 1;
@@ -404,7 +432,7 @@ function markSaved() {
   const status = $('#saveStatus');
   if (!status) return;
   requestAnimationFrame(() => {
-    if (planStorageOutdated) return;
+    if (planStorageIssue()) return;
     status.classList.remove('is-saving', 'is-error');
     status.innerHTML = '<i></i>Saved locally';
   });
@@ -416,7 +444,7 @@ function markSaveFailed() {
   requestAnimationFrame(() => {
     status.classList.remove('is-saving');
     status.classList.add('is-error');
-    status.innerHTML = planStorageOutdated ? '<i></i>Saving paused' : '<i></i>Local save unavailable';
+    status.innerHTML = planStorageIssue() ? '<i></i>Saving paused' : '<i></i>Local save unavailable';
   });
 }
 
@@ -468,14 +496,14 @@ function persistPlan({ archive = false } = {}) {
 
 function showPlanWriteError(selector) {
   const error = $(selector);
-  error.textContent = planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : error.dataset.defaultMessage;
+  error.textContent = planStorageIssue() || error.dataset.defaultMessage;
   error.hidden = false;
 }
 
 function showToast(message) {
   const toast = $('#toast');
   if (!toast) return;
-  toast.textContent = planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : message;
+  toast.textContent = planStorageIssue() || message;
   toast.classList.add('is-visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2800);
@@ -1706,6 +1734,10 @@ function renderProjection() {
 function renderSaved() {
   const shell = $('#savedList');
   if (!shell) return;
+  if (planStorageReadFailed) {
+    shell.innerHTML = '<p>Saved plans can’t be displayed right now. This does not mean they were deleted.</p>';
+    return;
+  }
   const rows = [
     { ...plan, current: true },
     ...savedPlans.filter(item => item.id !== plan.id).map(normalizePlan)
@@ -2643,4 +2675,6 @@ renderAll();
 loadSettings();
 setOnboardingStep(1);
 syncMobileRailAccessibility();
+if (planStorageIssue()) showPlanStorageNotice();
+else if (storedCurrent) markSaved();
 setRoute(location.hash.slice(1) || 'overview', { focusHeading: false });

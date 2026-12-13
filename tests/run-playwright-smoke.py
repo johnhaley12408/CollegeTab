@@ -117,6 +117,65 @@ def check_keyboard(browser, origin):
         context.close()
 
 
+def check_storage_read_failure(browser, origin):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+    try:
+        unexpected, _ = isolate_and_check_requests(context, origin)
+        page = context.new_page()
+        page.goto(origin + "/app.html#saved")
+        page.evaluate("""() => {
+            localStorage.setItem('collegetab.currentPlan.v1', JSON.stringify({
+                id: 'fixture-current', name: 'Before storage failure'
+            }));
+            localStorage.setItem('collegetab.savedPlans.v1', JSON.stringify([{
+                id: 'fixture-archive', name: 'Existing fictional archive',
+                profile: { role: 'student' }
+            }]));
+        }""")
+        snapshot = """() => ['currentPlan', 'savedPlans'].map(
+            key => localStorage.getItem('collegetab.' + key + '.v1'))"""
+        before = page.evaluate(snapshot)
+        page.add_init_script("""() => {
+            if (!location.search.includes('smoke=blocked-store')) return;
+            const get = Storage.prototype.getItem;
+            Storage.prototype.getItem = function(key) {
+                if (key === 'collegetab.savedPlans.v1') throw new DOMException('Blocked for fixture', 'SecurityError');
+                return get.call(this, key);
+            };
+            window.restoreStorageForFixture = () => { Storage.prototype.getItem = get; };
+        }""")
+        page.goto(origin + "/app.html?smoke=blocked-store#saved")
+        notice = page.locator("#planStorageNotice")
+        saved_list = page.locator("#savedList")
+        expect(notice).to_be_visible()
+        expect(notice).to_contain_text("Saving is paused")
+        expect(saved_list).to_contain_text("does not mean they were deleted")
+        expect(saved_list.locator(".saved-item")).to_have_count(0)
+
+        # A transient recovery must not let the stale in-memory archive overwrite
+        # the on-disk plan. Restore access, try a write, then reopen normally.
+        page.evaluate("window.restoreStorageForFixture()")
+        page.locator('.saved-toolbar [data-new-plan]').click()
+        page.locator("#newPlanNameInput").fill("Must not replace the archive")
+        page.locator("#newPlanForm").evaluate("(form) => form.requestSubmit()")
+        expect(page.locator("#newPlanDialog")).to_be_visible()
+        assert page.evaluate(snapshot) == before
+        page.goto(origin + "/app.html?smoke=recovered-store#saved")
+        expect(notice).to_be_hidden()
+        expect(saved_list).to_contain_text("Existing fictional archive")
+        assert page.evaluate(snapshot) == before, "reopening must not rewrite browser storage"
+
+        page.evaluate("localStorage.setItem('collegetab.savedPlans.v1', 'invalid-json-fixture')")
+        page.reload()
+        expect(notice).to_be_visible()
+        expect(saved_list).to_contain_text("does not mean they were deleted")
+        assert page.evaluate(snapshot)[1] == "invalid-json-fixture"
+        assert not unexpected, unexpected
+        print("PASS: blocked and unreadable storage show a warning without overwriting the current plan or archive")
+    finally:
+        context.close()
+
+
 parser = argparse.ArgumentParser(description="Run the same isolated CollegeTab fixture in WebKit or Firefox.")
 parser.add_argument("engine", choices=("webkit", "firefox"), nargs="?", default="webkit")
 engine = parser.parse_args().engine
@@ -158,6 +217,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))
             print("PASS: no plan uploads during the synthetic create, edit, compare, and reopen walkthrough")
             context.close()
             check_keyboard(browser, origin)
+            check_storage_read_failure(browser, origin)
             browser.close()
     finally:
         server.shutdown()
