@@ -19,7 +19,7 @@ With Python 3 and Chrome or Chromium installed, run `python tests/run-browser-sm
 
 The [10-minute tester walkthrough](QA_BETA.md) checks the real decision on a physical phone using fictional offers.
 
-GitHub CI runs the same fixture in Chrome, WebKit, and Firefox. To repeat the latter two locally, install `playwright==1.58.0` in a test environment, run `python -m playwright install webkit firefox`, then run `python tests/run-playwright-smoke.py webkit` or `python tests/run-playwright-smoke.py firefox`. These test desktop browser engines and narrow viewports, not physical iPhones or Safari.
+GitHub CI runs the same fixture in Chrome, WebKit, and Firefox. To repeat the latter two locally, install `playwright==1.58.0` in a test environment, run `python -m playwright install webkit firefox`, then run `python tests/run-playwright-smoke.py webkit` or `python tests/run-playwright-smoke.py firefox`. The WebKit and Firefox runners also send real keystrokes to the menu, browser navigation, and search retry controls in a 390-pixel viewport. These are desktop browser engines, not physical iPhones or Safari.
 
 For owner approvals, phone testing, and preserving saved plans during recovery, see the [release checklist](RELEASE_CHECKLIST.md).
 

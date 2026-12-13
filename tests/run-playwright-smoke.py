@@ -14,6 +14,67 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
+def check_keyboard(browser, origin):
+    # Use browser-generated keypresses, not dispatchEvent or element.click().
+    # The new context has no saved financial data or browser history.
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    try:
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        backup = "**/data/ipeds-2025-identity.json"
+
+        def fail_backup(route):
+            route.abort("internetdisconnected")
+
+        page.route(backup, fail_backup)
+        page.goto(origin + "/app.html#colleges")
+        menu = page.get_by_role("button", name="Menu", exact=True)
+        rail = page.locator("#appRail")
+        college_link = rail.locator('a[data-route="colleges"]')
+        expect(rail).to_have_js_property("inert", True)
+        menu.press("Enter")
+        expect(menu).to_have_attribute("aria-expanded", "true")
+        expect(college_link).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(menu).to_be_focused()
+        expect(rail).to_have_js_property("inert", True)
+        page.keyboard.press("Enter")
+        expect(college_link).to_be_focused()
+        # Place focus in the rail and use Enter for native link activation.
+        rail.locator('a[data-route="compare"]').press("Enter")
+        expect(page.locator("#compareHeading")).to_be_focused()
+        expect(rail).to_have_js_property("inert", True)
+        page.go_back()
+        expect(page.locator("#collegesHeading")).to_be_focused()
+
+        search = page.locator("#collegeSearchInput")
+        query = "University of Connecticut"
+        search.fill(query)
+        retry = page.get_by_role("button", name="Retry search")
+        expect(retry).to_be_visible()
+        search.press("ArrowDown")
+        expect(retry).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(search).to_be_focused()
+        page.keyboard.press("ArrowDown")
+        expect(retry).to_be_focused()
+        page.unroute(backup, fail_backup)
+        page.keyboard.press("Enter")
+        expect(search).to_be_focused()
+        expect(search).to_have_value(query)
+        storrs = page.locator("[data-search-result]").filter(has_text="UNITID 129020")
+        expect(storrs).to_contain_text("tuition + fees unavailable")
+        page.keyboard.press("ArrowDown")
+        expect(page.locator("[data-search-result]:focus")).to_have_count(1)
+        page.keyboard.press("Escape")
+        expect(search).to_be_focused()
+        assert not errors, errors
+        print("PASS: native keyboard opens and dismisses the phone menu, navigates back, and retries school search")
+    finally:
+        context.close()
+
+
 parser = argparse.ArgumentParser(description="Run the same isolated CollegeTab fixture in WebKit or Firefox.")
 parser.add_argument("engine", choices=("webkit", "firefox"), nargs="?", default="webkit")
 engine = parser.parse_args().engine
@@ -29,8 +90,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))
             page = browser.new_page(viewport={"width": 1280, "height": 1000})
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-            url = f"http://127.0.0.1:{server.server_port}/tests/browser-smoke.html"
-            page.goto(url)
+            origin = f"http://127.0.0.1:{server.server_port}"
+            page.goto(origin + "/tests/browser-smoke.html")
             try:
                 page.locator("#test-result[data-test]").wait_for(timeout=25000)
             except Exception:
@@ -49,6 +110,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))
             expect(attendance.get_by_role("rowheader", name="Planned attendance")).to_have_count(1)
             expect(attendance.get_by_role("cell")).to_have_text(["—", "—"])
             print("PASS: comparison table exposes school column headers, metric row headers, and cells")
+            check_keyboard(browser, origin)
             browser.close()
     finally:
         server.shutdown()
