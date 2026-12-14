@@ -1329,7 +1329,7 @@ function renderCompare() {
   const durationNote = $('#compareDurationNote');
   const differentDurations = compareYears.every(Boolean) && compareYears[0] !== compareYears[1];
   if (durationNote) durationNote.hidden = !differentDurations;
-  $('#compareMetrics')?.setAttribute('aria-describedby', differentDurations ? 'compareCostNote compareDurationNote' : 'compareCostNote');
+  $('#compareMetrics')?.setAttribute('aria-describedby', differentDurations ? 'compareMissingNote compareCostNote compareDurationNote' : 'compareMissingNote compareCostNote');
 
   const map = [
     ['compareDebt', r => r.college.graduationDebt, formatMoneyOrDash],

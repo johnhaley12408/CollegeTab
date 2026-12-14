@@ -468,6 +468,20 @@ function snapshot(doc) {
     differentDurations.querySelector('#compareMetrics').getAttribute('aria-describedby').includes('compareDurationNote'),
     'programs of different lengths did not visibly distinguish their time periods and totals');
   fits(differentDurations, 390, true);
+  // Blank family support is not a forecast of zero borrowing.
+  const missingFamily = { ...fixture.schools[1], cost: { ...fixture.schools[1].cost,
+    overrides: { ...fixture.schools[1].cost.overrides, familyContribution: null } } };
+  localStorage.setItem(currentKey, JSON.stringify({ ...fixture, schools: [fixture.schools[0], missingFamily] }));
+  const mixedFunding = await open('compare', 'zero-and-not-estimated');
+  const reference = mixedFunding.querySelector('#compareMetrics').getAttribute('aria-describedby').split(/\s+/);
+  const note = mixedFunding.querySelector('#compareMissingNote');
+  assert(reference.includes(note.id) && note.getBoundingClientRect().height > 0 &&
+    value(mixedFunding, 'compareMissingNote').includes('A dash means no estimate yet'),
+    'Compare did not visibly and accessibly explain the missing-estimate marker');
+  assert(value(mixedFunding, 'compareFundingGapA') === '$0' &&
+    value(mixedFunding, 'compareFundingGapB') === '—' &&
+    value(mixedFunding, 'compareAfterGrantsB') === '$19,000',
+    'Compare confused missing family support with a fully covered gap or hid a known cost');
   const surplusFixture = school('surplus-fixture', 'Fictional Renewal College', 20000, 21000, false);
   surplusFixture.cost.years = '2';
   surplusFixture.cost.growthRate = 10;
