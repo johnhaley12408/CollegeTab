@@ -2326,6 +2326,21 @@ function validCollegeCostEdit(input, { announce = false } = {}) {
   return false;
 }
 
+function flushPendingCostEdit() {
+  if (costPersistTimer == null) return;
+  clearTimeout(costPersistTimer);
+  costPersistTimer = undefined;
+  plan.updatedAt = nowIso();
+  const currentSaved = writeStorage(CURRENT_PLAN_KEY, plan);
+  const archiveSaved = currentSaved && archivePlan(plan);
+  if (currentSaved && archiveSaved) markSaved(); else markSaveFailed();
+}
+
+window.addEventListener('pagehide', flushPendingCostEdit);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushPendingCostEdit();
+});
+
 $('#collegeCostForm')?.addEventListener('input', event => {
   if (!validCollegeCostEdit(event.target)) return;
   const school = plan.schools.find(item => item.id === selectedSchoolId);
@@ -2338,11 +2353,9 @@ $('#collegeCostForm')?.addEventListener('input', event => {
   }
   renderCostOutputs(school);
   clearTimeout(costPersistTimer);
+  markSaving();
   costPersistTimer = setTimeout(() => {
-    plan.updatedAt = nowIso();
-    const currentSaved = writeStorage(CURRENT_PLAN_KEY, plan);
-    const archiveSaved = currentSaved && archivePlan(plan);
-    if (currentSaved && archiveSaved) markSaved(); else markSaveFailed();
+    flushPendingCostEdit();
     renderSchoolList();
   }, 450);
 });
@@ -2350,6 +2363,7 @@ $('#collegeCostForm')?.addEventListener('input', event => {
 $('#collegeCostForm')?.addEventListener('change', event => {
   if (!validCollegeCostEdit(event.target, { announce: true })) return;
   clearTimeout(costPersistTimer);
+  costPersistTimer = undefined;
   persistPlan({ archive: true });
 });
 

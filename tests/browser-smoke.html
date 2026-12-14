@@ -482,6 +482,20 @@ function snapshot(doc) {
     value(mixedFunding, 'compareFundingGapB') === '—' &&
     value(mixedFunding, 'compareAfterGrantsB') === '$19,000',
     'Compare confused missing family support with a fully covered gap or hid a known cost');
+  mixedFunding.querySelector('a[data-route="colleges"]').click();
+  mixedFunding.querySelector('[data-select-school="school-b"]').click();
+  const pendingContribution = mixedFunding.querySelector('#costFamily');
+  pendingContribution.focus();
+  pendingContribution.value = '13000';
+  pendingContribution.dispatchEvent(new Event('input', { bubbles: true }));
+  assert(JSON.parse(localStorage.getItem(currentKey)).schools[1].cost.overrides.familyContribution === null,
+    'the lifecycle check must run before the deferred save');
+  frame.contentWindow.dispatchEvent(new Event('pagehide'));
+  assert(JSON.parse(localStorage.getItem(currentKey)).schools[1].cost.overrides.familyContribution === 13000 &&
+    JSON.parse(localStorage.getItem(savedKey)).find(plan => plan.id === id).schools[1].cost.overrides.familyContribution === 13000,
+    'leaving before the number field commits did not save the current and archived plan');
+  const afterHide = await open('compare', 'reload-after-pending-cost');
+  assert(value(afterHide, 'compareFundingGapB') === '$6,000', 'reopening after page exit lost the pending cost edit');
   const surplusFixture = school('surplus-fixture', 'Fictional Renewal College', 20000, 21000, false);
   surplusFixture.cost.years = '2';
   surplusFixture.cost.growthRate = 10;
