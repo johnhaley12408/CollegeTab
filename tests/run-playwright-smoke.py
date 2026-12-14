@@ -216,7 +216,7 @@ def check_compare_rotation(page, snapshot):
     print("PASS: portrait to landscape and back preserves both visible totals and saved data")
 
 
-def check_fixture_and_restart(browser_type, origin, label):
+def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
     # A disposable disk-backed profile models closing the browser, not simply
     # reloading the app or restoring cookies into a new in-memory context.
     options = {"viewport": {"width": 1280, "height": 1000}, "service_workers": "block"}
@@ -254,19 +254,42 @@ def check_fixture_and_restart(browser_type, origin, label):
         finally:
             first.close()
 
-        reopened = browser_type.launch_persistent_context(profile, **options)
+        reopen_options = dict(options)
+        if touch:
+            reopen_options.update(viewport={"width": 390, "height": 844},
+                                  is_mobile=True, has_touch=True, device_scale_factor=3)
+        reopened = browser_type.launch_persistent_context(profile, **reopen_options)
         try:
             unexpected, school_lookups = isolate_and_check_requests(reopened, origin)
             page = reopened.pages[0] if reopened.pages else reopened.new_page()
+            if touch:
+                page.add_init_script("""(() => {
+                    addEventListener('touchend', event => {
+                        if (event.isTrusted) document.documentElement.dataset.trustedTap = 'yes';
+                    }, {passive: true});
+                })();""")
             page.goto(origin + "/app.html#saved")
             saved = page.locator("#savedList")
             expect(saved.locator(".saved-item")).to_have_count(22)
             expect(saved).to_contain_text("After full archive")
             expect(saved).to_contain_text("Newer saved plan")
             assert page.evaluate(snapshot) == before, "restarting browser or opening Saved plans rewrote the plan"
-            saved.locator('[data-load-plan="archived-fixture-19"]').click()
+            load_plan = saved.locator('[data-load-plan="archived-fixture-19"]')
+            compare = page.locator('#appRail [data-route="compare"]')
+            if touch:
+                assert page.evaluate("navigator.maxTouchPoints") > 0
+                load_plan.tap()
+                expect(page.locator("html")).to_have_attribute("data-trusted-tap", "yes")
+                menu = page.locator("#mobileMenuButton")
+                menu.tap()
+                expect(menu).to_have_attribute("aria-expanded", "true")
+                compare.tap()
+                expect(menu).to_have_attribute("aria-expanded", "false")
+                print("PASS: mobile WebKit touch taps opened an archived plan and reached Compare")
+            else:
+                load_plan.click()
+                compare.click()
             expect(page.locator("#railPlanName")).to_have_text("Archived practice plan 19")
-            page.locator('#appRail [data-route="compare"]').click()
             expect(page.locator("#compareAfterGrantsA")).to_have_text("$13,000")
             expect(page.locator("#compareFundingGapB")).to_have_text("$6,000")
             check_compare_rotation(page, snapshot)
@@ -293,7 +316,7 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(root))
             check_keyboard(browser, origin)
             check_storage_read_failure(browser, origin)
             browser.close()
-            check_fixture_and_restart(browser_type, origin, label)
+            check_fixture_and_restart(browser_type, origin, label, touch=engine == "webkit")
     finally:
         server.shutdown()
         thread.join()
