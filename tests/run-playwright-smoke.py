@@ -216,6 +216,35 @@ def check_compare_rotation(page, snapshot):
     print("PASS: portrait to landscape and back preserves both visible totals and saved data")
 
 
+def check_family_contribution_edit(page):
+    nav = page.locator(".mobile-bottom-nav")
+    field = page.locator("#costFamily")
+    gap_a = page.locator("#compareFundingGapA")
+    gap_b = page.locator("#compareFundingGapB")
+
+    def edit_contribution(before, after):
+        nav.locator('[data-route="colleges"]').click()
+        page.locator('[data-select-school="school-b"]').click()
+        expect(field).to_have_value(before)
+        field.fill(after)
+        field.press("Tab")  # Commit the number field the same way a browser user does.
+        nav.locator('[data-route="compare"]').click()
+        expect(gap_a).to_have_text("$0")
+        expect(page.locator("#compareAfterGrantsB")).to_have_text("$19,000")
+
+    edit_contribution("13000", "")
+    expect(gap_b).to_have_text("—")
+    page.reload()
+    expect(gap_b).to_have_text("—")
+    edit_contribution("", "0")
+    expect(gap_b).to_have_text("$19,000")
+    edit_contribution("0", "13000")
+    expect(gap_b).to_have_text("$6,000")
+    page.reload()
+    expect(gap_b).to_have_text("$6,000")
+    print("PASS: clearing family support kept the gap unknown after reload; entering zero and restoring support recalculated it")
+
+
 def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
     # A disposable disk-backed profile models closing the browser, not simply
     # reloading the app or restoring cookies into a new in-memory context.
@@ -292,6 +321,7 @@ def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
             expect(page.locator("#compareAfterGrantsA")).to_have_text("$13,000")
             expect(page.locator("#compareFundingGapB")).to_have_text("$6,000")
             check_compare_rotation(page, snapshot)
+            check_family_contribution_edit(page)
             assert not unexpected and not school_lookups, (unexpected, school_lookups)
             print("PASS: current plan and all 21 archives survived a full browser restart; an archived comparison reopened unchanged")
         finally:
