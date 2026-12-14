@@ -38,3 +38,40 @@ jobs:
 
       - name: Run CollegeTab validation suite
         run: bash tests/run-all.sh
+
+      - name: Verify the desktop preview package and launcher
+        run: python tests/test-desktop-preview.py
+
+      - name: Run phone comparison and saved-plan browser smoke test
+        env:
+          COLLEGETAB_CHROME_NO_SANDBOX: "1"
+        run: python tests/run-browser-smoke.py
+
+  playwright:
+    name: ${{ matrix.name }} browser walkthrough
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: WebKit
+            engine: webkit
+          - name: Firefox
+            engine: firefox
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned browser test runner
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.58.0
+          python -m playwright install --with-deps ${{ matrix.engine }}
+
+      - name: Run isolated browser walkthrough
+        run: python tests/run-playwright-smoke.py ${{ matrix.engine }}

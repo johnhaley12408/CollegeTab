@@ -21,7 +21,7 @@ The Colleges workspace now follows this sequence:
 
 ### Cost fields modeled in this step
 
-- tuition + required fees (federal combined source)
+- tuition + required fees (federal combined source or one optional combined override)
 - tuition override
 - mandatory-fee override
 - room and board
@@ -38,7 +38,7 @@ The Colleges workspace now follows this sequence:
 
 ### Integrity rules
 
-**No fabricated component splits.** College Scorecard/IPEDS commonly exposes tuition plus required fees as a combined figure. It also exposes broader “other expenses” values that can include transportation and personal/miscellaneous costs. CollegeTab keeps those combined figures intact unless both split components are supplied by a verified school publication or a user override.
+**No fabricated component splits.** College Scorecard/IPEDS commonly exposes tuition plus required fees as a combined figure. It also exposes broader “other expenses” values that can include transportation and personal/miscellaneous costs. For tuition and fees, a manual combined figure takes priority without adding the separate fields again. If the combined override is blank, both separate overrides are needed to replace a federal total. For other expenses, the federal figure is preserved unless both separate overrides are supplied.
 
 **Missing is not zero.** Null/blank federal data stays missing. A missing source is never coerced to `$0`.
 
@@ -136,3 +136,7 @@ For an individual saved plan, a user override can supersede the displayed calcul
 - `data/college-record.schema.json` — canonical record schema
 - `data/README.md` — data refresh/build instructions
 - `tests/` — deterministic fixtures and validation scripts
+
+## Reporting continuity
+
+A federal institution identifier can span an institutional change. Apply a documented first comparable year to historical cost selection and growth, and retain earlier records without counting them as current observations. The rule for UNITID 118888 starts in 2023, the first complete post-change observation returned by the federal feed. See the [current NCES profile](https://nces.ed.gov/ipeds/institution-profile/118888) and [predecessor report](https://nces.ed.gov/IPEDS/DFR/2021/ReportPDF.aspx?unitid=118888). If fewer than two comparable complete observations remain, use an explicit growth assumption rather than extrapolating across the break. Living with family also requires a manual growth assumption because the historical data lack comparable housing costs.

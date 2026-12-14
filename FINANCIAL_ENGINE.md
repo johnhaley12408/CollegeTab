@@ -1,6 +1,6 @@
 # CollegeTab Financial Engine — Steps 6 + 7
 
-Financial engine: `2026.08.20-v7`
+Financial engine: `2026.12.12-v8`
 
 Loan engine: `2026.10.05-loans-v5`
 
@@ -38,9 +38,9 @@ The college-cost workflow supplies the source-backed annual cost and growth rate
 
 ## 3. Annual funding and borrowing
 
-For each academic year:
+For each academic year, count the optional one-time grant in year one only. Any unused grant is capped at that year’s cost and does not carry over.
 
-`grantsUsed = min(grantsAnnual, yearCost)`
+`grantsUsed = min(grantsAnnual + (isFirstYear ? firstYearGrant : 0), yearCost)`
 
 `familyUsed = min(familyAnnual, yearCost − grantsUsed)`
 
@@ -76,7 +76,7 @@ For any academic year with private principal above $0, CollegeTab requires that 
 
 ## 5. Federal borrowing limits and eligibility
 
-CollegeTab applies current undergraduate annual and aggregate Direct Loan limits by grade level and dependency status.
+CollegeTab uses standard full-time undergraduate annual Direct Loan limits and aggregate limits by grade level and dependency status. It does not calculate reduced limits based on enrollment or standard proration for shorter periods of study. Enter the school’s actual Direct Loan amounts through **Custom annual mix** if applicable. Beginning in award year 2026–27, [Federal Student Aid describes reduced limits for some less-than-full-time borrowers](https://fsapartners.ed.gov/knowledge-center/fsa-handbook/2026-2027/vol8/ch4-annual-aggregate-and-lifetime-loan-limits); [standard proration for certain shorter periods](https://fsapartners.ed.gov/knowledge-center/fsa-handbook/2026-2027/vol8/ch5-standard-loan-proration) is separate. The enrollment-based reduction does not apply to Parent PLUS.
 
 Dependent undergraduate combined Direct limits:
 

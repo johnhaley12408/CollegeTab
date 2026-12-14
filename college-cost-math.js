@@ -37,10 +37,10 @@
     return finite(total) && total >= 0 ? total : null;
   }
 
-  function fundingTotal({ grantsAnnual, familyAnnual, attendanceYears }) {
-    if (!finite(grantsAnnual) || grantsAnnual < 0 || !finite(familyAnnual) || familyAnnual < 0) return null;
+  function fundingTotal({ grantsAnnual, firstYearGrant = 0, familyAnnual, attendanceYears }) {
+    if (!finite(grantsAnnual) || grantsAnnual < 0 || !finite(firstYearGrant) || firstYearGrant < 0 || !finite(familyAnnual) || familyAnnual < 0) return null;
     if (!Number.isInteger(attendanceYears) || attendanceYears < 1 || attendanceYears > 8) return null;
-    return (grantsAnnual + familyAnnual) * attendanceYears;
+    return (grantsAnnual + familyAnnual) * attendanceYears + firstYearGrant;
   }
 
   function borrowingRequirement(projectedCost, funding) {

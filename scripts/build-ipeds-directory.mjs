@@ -138,5 +138,13 @@ const payload = {
   institutions
 };
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
-fs.writeFileSync(outPath, JSON.stringify(payload));
+const output = args.compact ? {
+  format: 'ipeds-identity-v1',
+  source: meta,
+  rows: institutions.map(({unitId, identity, identifiers}) => [
+    unitId, identity.name, identity.city, identity.state, identity.ownershipCode,
+    identity.schoolUrl, identity.netPriceCalculatorUrl, identifiers.ope8Id
+  ])
+} : payload;
+fs.writeFileSync(outPath, JSON.stringify(output));
 console.log(`Wrote ${institutions.length} canonical IPEDS institutions to ${outPath}`);

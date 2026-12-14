@@ -14,7 +14,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (stateData, loanEngine, savingsEngine) {
   'use strict';
 
-  const ENGINE_VERSION = '2026.08.20-v7';
+  const ENGINE_VERSION = '2026.12.12-v8';
   const EXPENSE_KEYS = Object.freeze(['housing','food','transportation','healthcare','entertainment','charity','misc']);
   const TAX_BASE_YEAR = 2026;
   const DAYS_PER_YEAR = 365.25;
@@ -260,16 +260,16 @@
     return Object.freeze({ basePayment, scheduledPayment: roundCents(scheduledPayment), payoffMonths: rows.length, totalInterest: roundCents(totalInterest), totalPaid: roundCents(totalPaid), rows: Object.freeze(rows) });
   }
 
-  function projectCollegeFinancing({ annualCost, annualGrowthRate, baseYear, startYear, attendanceYears, grantsAnnual = 0, familyAnnual = 0, loanApr = 0, interestAccruesInSchool = true, graceMonths = 6 }) {
+  function projectCollegeFinancing({ annualCost, annualGrowthRate, baseYear, startYear, attendanceYears, grantsAnnual = 0, firstYearGrant = 0, familyAnnual = 0, loanApr = 0, interestAccruesInSchool = true, graceMonths = 6 }) {
     if (!finite(annualCost) || annualCost < 0 || !validRate(annualGrowthRate) || !Number.isInteger(baseYear) || !Number.isInteger(startYear) || !Number.isInteger(attendanceYears) || attendanceYears < 1 || attendanceYears > 8) return null;
-    if (!finite(grantsAnnual) || grantsAnnual < 0 || !finite(familyAnnual) || familyAnnual < 0 || !validRate(loanApr, 0, 1) || !Number.isInteger(graceMonths) || graceMonths < 0 || graceMonths > 24) return null;
+    if (!finite(grantsAnnual) || grantsAnnual < 0 || !finite(firstYearGrant) || firstYearGrant < 0 || !finite(familyAnnual) || familyAnnual < 0 || !validRate(loanApr, 0, 1) || !Number.isInteger(graceMonths) || graceMonths < 0 || graceMonths > 24) return null;
     const firstYearCost = grow(annualCost, annualGrowthRate, startYear - baseYear);
     if (!finite(firstYearCost) || firstYearCost < 0) return null;
     const rows = [];
     let totalCost = 0, totalGrants = 0, totalFamily = 0, totalBorrowedPrincipal = 0, inSchoolInterest = 0;
     for (let i = 0; i < attendanceYears; i += 1) {
       const cost = firstYearCost * Math.pow(1 + annualGrowthRate, i);
-      const grantsUsed = Math.min(grantsAnnual, cost);
+      const grantsUsed = Math.min(grantsAnnual + (i === 0 ? firstYearGrant : 0), cost);
       const remainingAfterGrants = Math.max(0, cost - grantsUsed);
       const familyUsed = Math.min(familyAnnual, remainingAfterGrants);
       const borrowed = Math.max(0, remainingAfterGrants - familyUsed);
@@ -385,6 +385,7 @@
     if (!Number.isInteger(input?.college?.startYear) || input.college.startYear < 1990 || input.college.startYear > 2100) missing.push('college.startYear');
     if (!Number.isInteger(input?.college?.attendanceYears) || input.college.attendanceYears < 1 || input.college.attendanceYears > 8) missing.push('college.attendanceYears');
     requireMoney('college.grantsAnnual', input?.college?.grantsAnnual);
+    requireMoney('college.firstYearGrant', input?.college?.firstYearGrant ?? 0, { max: 250000 });
     requireMoney('college.familyAnnual', input?.college?.familyAnnual);
 
     if (!loanEngine?.isDependencyStatus?.(input?.financing?.dependencyStatus)) missing.push('loan.dependencyStatus');
@@ -648,6 +649,7 @@
         contributionSliderMethod: 'saved slider rates are percentages of each year-specific dynamic dollar maximum; the UI presents annual dollars, and future legal limits are projected by policyIndexRate',
         hsaTaxTreatment: 'HSA balance/limits are modeled; HSA payroll tax deduction effects are not yet credited, making take-home conservative when HSA allocations are used',
         investmentReturnTreatment: 'nominal pre-tax account growth; taxable brokerage tax drag not modeled',
+        collegeAidMethod: 'annual grants recur; optional first-year aid applies once; no unused funding carries forward',
         loanInterestMethod: 'dedicated loan-stack engine models subsidized, unsubsidized, private, and Parent PLUS tranches separately'
       }),
       college: collegeModel,
