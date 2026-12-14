@@ -245,6 +245,43 @@ def check_family_contribution_edit(page):
     print("PASS: clearing family support kept the gap unknown after reload; entering zero and restoring support recalculated it")
 
 
+def check_navigation_with_pending_cost(page):
+    page.locator('.mobile-bottom-nav [data-route="colleges"]').click()
+    page.locator('[data-select-school="school-b"]').click()
+    field = page.locator("#costFamily")
+    expect(field).to_have_value("13000")
+    field.evaluate("""field => {
+        const currentKey = 'collegetab.currentPlan.v1';
+        const previous = localStorage.getItem(currentKey);
+        const timer = window.setTimeout;
+        // Hold only the normal save timer; navigation must do the saving.
+        window.setTimeout = (f, ms, ...args) => timer(f, ms === 450 ? 60000 : ms, ...args);
+        const observe = event => {
+            if (event.isTrusted) sessionStorage.setItem('fixture-exit-event', event.type);
+        };
+        window.addEventListener('pagehide', observe, {once: true});
+        document.addEventListener('visibilitychange', event => {
+            if (document.visibilityState === 'hidden') observe(event);
+        });
+        field.focus();
+        field.value = '17000';
+        field.dispatchEvent(new Event('input', {bubbles: true}));
+        if (localStorage.getItem(currentKey) !== previous) throw Error('Cost was already saved');
+    }""")
+    # A different query loads a new document, not just an app route.
+    page.goto(urlsplit(page.url)._replace(query="smoke=after-native-exit", fragment="compare").geturl())
+    assert page.evaluate("sessionStorage.getItem('fixture-exit-event')") in ("pagehide", "visibilitychange")
+    expect(page.locator("#compareFundingGapA")).to_have_text("$0")
+    expect(page.locator("#compareFundingGapB")).to_have_text("$2,000")
+    assert page.evaluate("""() => {
+        const current = JSON.parse(localStorage.getItem('collegetab.currentPlan.v1'));
+        const archive = JSON.parse(localStorage.getItem('collegetab.savedPlans.v1')).find(p => p.id === current.id);
+        return [current, archive].every(p => p.schools.find(s => s.id === 'school-b')
+            .cost.overrides.familyContribution === 17000);
+    }""")
+    print("PASS: native document navigation saved the focused cost edit to both local copies")
+
+
 def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
     # A disposable disk-backed profile models closing the browser, not simply
     # reloading the app or restoring cookies into a new in-memory context.
@@ -322,6 +359,7 @@ def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
             expect(page.locator("#compareFundingGapB")).to_have_text("$6,000")
             check_compare_rotation(page, snapshot)
             check_family_contribution_edit(page)
+            check_navigation_with_pending_cost(page)
             assert not unexpected and not school_lookups, (unexpected, school_lookups)
             print("PASS: current plan and all 21 archives survived a full browser restart; an archived comparison reopened unchanged")
         finally:
