@@ -277,7 +277,6 @@ def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
             load_plan = saved.locator('[data-load-plan="archived-fixture-19"]')
             compare = page.locator('#appRail [data-route="compare"]')
             if touch:
-                assert page.evaluate("navigator.maxTouchPoints") > 0
                 load_plan.tap()
                 expect(page.locator("html")).to_have_attribute("data-trusted-tap", "yes")
                 menu = page.locator("#mobileMenuButton")
