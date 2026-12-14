@@ -52,13 +52,15 @@ function planStorageIssue() {
   return planStorageReadFailed ? PLAN_READ_FAILED : planStorageOutdated ? PLAN_CHANGED_ELSEWHERE : '';
 }
 
-function showPlanStorageNotice() {
-  const message = planStorageIssue();
+function setPlanStorageNotice(message) {
   const notice = $('#planStorageNotice');
-  if (!message || !notice) return;
-  notice.textContent = message;
-  notice.hidden = false;
-  markSaveFailed();
+  if (!notice) return;
+  if (notice.textContent !== message) notice.textContent = message;
+  notice.hidden = !message;
+}
+
+function showPlanStorageNotice() {
+  if (planStorageIssue()) markSaveFailed();
 }
 
 function checkPlanStorage() {
@@ -430,7 +432,8 @@ function markSaving() {
 
 function markSaved() {
   const status = $('#saveStatus');
-  if (!status) return;
+  if (!status || planStorageIssue()) return;
+  setPlanStorageNotice('');
   requestAnimationFrame(() => {
     if (planStorageIssue()) return;
     status.classList.remove('is-saving', 'is-error');
@@ -439,6 +442,7 @@ function markSaved() {
 }
 
 function markSaveFailed() {
+  setPlanStorageNotice(planStorageIssue() || 'Your latest change may not be saved. Keep this page open and try again.');
   const status = $('#saveStatus');
   if (!status) return;
   requestAnimationFrame(() => {

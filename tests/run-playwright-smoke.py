@@ -282,6 +282,38 @@ def check_navigation_with_pending_cost(page):
     print("PASS: native document navigation saved the focused cost edit to both local copies")
 
 
+def check_mobile_cost_save_failure(page):
+    page.locator('.mobile-bottom-nav [data-route="colleges"]').click()
+    page.locator('[data-select-school="school-b"]').click()
+    field = page.locator("#costFamily")
+    expect(field).to_have_value("17000")
+    key = "collegetab.currentPlan.v1"
+    current = page.evaluate("key => localStorage.getItem(key)", key)
+    page.evaluate("""key => {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(k, value) {
+            if (k === key) throw new DOMException('Fixture quota failure', 'QuotaExceededError');
+            return original.call(this, k, value);
+        };
+        window.restoreFixtureWrites = () => { Storage.prototype.setItem = original; };
+    }""", key)
+    field.fill("18000")
+    notice = page.locator("#planStorageNotice")
+    expect(page.locator("#saveStatus")).to_be_hidden()
+    expect(notice).to_be_visible()
+    expect(notice).to_have_attribute("role", "alert")
+    expect(notice).to_contain_text("Your latest change may not be saved")
+    expect(field).to_have_value("18000")
+    assert page.evaluate("key => localStorage.getItem(key)", key) == current
+    page.evaluate("window.restoreFixtureWrites()")
+    field.fill("18001")
+    expect(notice).to_be_hidden()
+    page.reload()
+    page.locator('[data-select-school="school-b"]').click()
+    expect(field).to_have_value("18001")
+    print("PASS: a narrow-screen autosave failure stayed visible until a successful retry")
+
+
 def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
     # A disposable disk-backed profile models closing the browser, not simply
     # reloading the app or restoring cookies into a new in-memory context.
@@ -360,6 +392,7 @@ def check_fixture_and_restart(browser_type, origin, label, *, touch=False):
             check_compare_rotation(page, snapshot)
             check_family_contribution_edit(page)
             check_navigation_with_pending_cost(page)
+            check_mobile_cost_save_failure(page)
             assert not unexpected and not school_lookups, (unexpected, school_lookups)
             print("PASS: current plan and all 21 archives survived a full browser restart; an archived comparison reopened unchanged")
         finally:
